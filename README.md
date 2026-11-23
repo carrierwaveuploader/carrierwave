@@ -286,6 +286,19 @@ class NoJsonUploader < CarrierWave::Uploader::Base
 end
 ```
 
+These checks run as a file is cached, and again when a file which is already in the
+cache is taken up by its cache name, which is what the `#{column}_cache` form field
+does. A cache name is not bound to the uploader which made it, so nothing says the
+cache holds what this uploader put there, and it is checked rather than taken on
+trust.
+
+What the second check looks at is the uploader, not the bytes in the cache directly: it
+asks `#read`, `#size` and `#content_type`. An uploader which rewrites the bytes as they
+are cached -- one which encrypts them, say -- already overrides those to answer for the
+content it put there, and so is checked against that content rather than against its own
+ciphertext. The extension is taken from the file's name, which such an uploader leaves
+alone.
+
 ### CVE-2016-3714 (ImageTragick)
 This version of CarrierWave has the ability to mitigate CVE-2016-3714. However, you **MUST** set a content_type_allowlist in your uploaders for this protection to be effective, and you **MUST** either disable ImageMagick's default SVG delegate or use the RSVG delegate for SVG processing.
 

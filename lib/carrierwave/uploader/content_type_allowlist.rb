@@ -5,6 +5,7 @@ module CarrierWave
 
       included do
         before :cache, :check_content_type_allowlist!
+        after :retrieve_from_cache, :recheck_content_type_allowlist!
       end
 
       ##
@@ -32,6 +33,15 @@ module CarrierWave
       end
 
     private
+
+      # Checks a file which arrived in the cache without passing through #cache!, which is
+      # what the mounted #{column}_cache= setter takes. What is checked is the uploader
+      # rather than the bytes in the cache: an uploader which rewrites them as it caches
+      # them, as an encrypting one does, answers for the content it put there.
+      def recheck_content_type_allowlist!(*)
+        # A cache entry which is gone holds nothing to check
+        check_content_type_allowlist!(self) unless blank?
+      end
 
       def check_content_type_allowlist!(new_file)
         allowlist = content_type_allowlist

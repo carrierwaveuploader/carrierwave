@@ -7,6 +7,7 @@ module CarrierWave
 
       included do
         before :cache, :check_size!
+        after :retrieve_from_cache, :recheck_size!
       end
 
       ##
@@ -25,6 +26,15 @@ module CarrierWave
       def size_range; end
 
     private
+
+      # Checks a file which arrived in the cache without passing through #cache!, which is
+      # what the mounted #{column}_cache= setter takes. What is checked is the uploader
+      # rather than the bytes in the cache: an uploader which rewrites them as it caches
+      # them, as an encrypting one does, answers for the content it put there.
+      def recheck_size!(*)
+        # A cache entry which is gone holds nothing to check
+        check_size!(self) unless blank?
+      end
 
       def check_size!(new_file)
         expected_size_range = size_range

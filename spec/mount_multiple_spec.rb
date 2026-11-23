@@ -550,6 +550,28 @@ describe CarrierWave::Mount do
           expect(instance.send(:_mounter, :images).instance_variable_get(:@removed_uploaders).map(&:identifier)).to eq ['bork.txt']
         end
       end
+
+      context "when a cached file is not one the uploader takes" do
+        before do
+          uploader.class_eval do
+            def content_type_allowlist; %w[image/png]; end
+          end
+        end
+
+        it "records the refusal, rather than raising out of the assignment" do
+          expect { instance.images_cache = ['1369894322-123-0123-1234/test.jpg'].to_json }.not_to raise_error
+
+          expect(instance.images_integrity_errors).to include(a_kind_of(CarrierWave::IntegrityError))
+          expect(instance.images).to be_empty
+        end
+
+        it "raises when the mount asks for integrity errors to be raised" do
+          klass.mount_uploaders(:images, uploader, ignore_integrity_errors: false)
+
+          expect { instance.images_cache = ['1369894322-123-0123-1234/test.jpg'].to_json }
+            .to raise_error(CarrierWave::IntegrityError)
+        end
+      end
     end
 
     describe "#remote_images_urls" do

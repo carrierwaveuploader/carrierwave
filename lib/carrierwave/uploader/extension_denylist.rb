@@ -5,6 +5,7 @@ module CarrierWave
 
       included do
         before :cache, :check_extension_denylist!
+        after :retrieve_from_cache, :recheck_extension_denylist!
       end
 
       ##
@@ -35,6 +36,15 @@ module CarrierWave
       end
 
     private
+
+      # Checks a file which arrived in the cache without passing through #cache!, which is
+      # what the mounted #{column}_cache= setter takes. What is checked is the file, as a
+      # name is the file's own: an uploader which rewrites the bytes as it caches them, as
+      # an encrypting one does, leaves the name it was given alone.
+      def recheck_extension_denylist!(*)
+        # A cache entry which is gone holds nothing to check
+        check_extension_denylist!(file) unless blank?
+      end
 
       def check_extension_denylist!(new_file)
         denylist = extension_denylist

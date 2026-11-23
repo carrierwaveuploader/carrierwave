@@ -280,6 +280,68 @@ describe CarrierWave::Uploader do
     end
   end
 
+  describe "validating a file which comes from the cache" do
+    let(:uploader_class) do
+      Class.new(CarrierWave::Uploader::Base) do
+        def content_type_allowlist; %w[image/jpeg]; end
+      end
+    end
+
+    before do
+      FileUtils.mkdir_p(public_path("uploads/tmp/#{cache_id}"))
+      FileUtils.cp(file_path('bork.txt'), public_path("uploads/tmp/#{cache_id}/bork.txt"))
+      FileUtils.cp(file_path('landscape.jpg'), public_path("uploads/tmp/#{cache_id}/shot.jpg"))
+    end
+
+    it "refuses one the uploader wouldn't have taken on the way in" do
+      expect {
+        uploader.retrieve_from_cache!("#{cache_id}/bork.txt")
+      }.to raise_error(CarrierWave::IntegrityError)
+    end
+
+    it "takes one it would have" do
+      expect { uploader.retrieve_from_cache!("#{cache_id}/shot.jpg") }.not_to raise_error
+    end
+
+    it "has nothing to check in one which is gone" do
+      expect { uploader.retrieve_from_cache!("#{cache_id}/gone.jpg") }.not_to raise_error
+
+      expect(uploader).to be_blank
+    end
+
+    it "has nothing to check in a version whose file is gone" do
+      uploader_class.version(:preview)
+
+      expect { uploader.retrieve_from_cache!("#{cache_id}/shot.jpg") }.not_to raise_error
+    end
+
+    it "leaves an uploader which says nothing about content alone" do
+      plain = Class.new(CarrierWave::Uploader::Base).new
+
+      expect { plain.retrieve_from_cache!("#{cache_id}/bork.txt") }.not_to raise_error
+    end
+
+    context "when the uploader answers for content other than the bytes in the cache" do
+      let(:uploader_class) do
+        Class.new(CarrierWave::Uploader::Base) do
+          def content_type_allowlist; %w[image/jpeg]; end
+
+          # Stands in for an uploader which encrypts what it caches and reads it back
+          def content_type; 'image/jpeg'; end
+        end
+      end
+
+      it "takes one the cached bytes alone would have been refused for" do
+        expect { uploader.retrieve_from_cache!("#{cache_id}/bork.txt") }.not_to raise_error
+      end
+
+      it "still refuses the upload itself on the way in" do
+        expect { uploader.cache!(File.open(file_path('bork.txt'))) }
+          .to raise_error(CarrierWave::IntegrityError)
+      end
+    end
+  end
+
   describe 'with an overridden, reversing, filename' do
     before do
       uploader_class.class_eval do
