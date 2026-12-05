@@ -326,6 +326,14 @@ describe CarrierWave::Mount do
         expect(@instance.image.current_path).to match(/test.jpg$/)
       end
 
+      it "keeps a previously stored file when the cached file is gone" do
+        @instance.image = stub_file('test.jpg')
+        @instance.image.store!
+        @instance.image_cache = '1369894322-123-0123-1234/gone.jpg'
+        expect(@instance.image.current_path).to eq(public_path('uploads/test.jpg'))
+        expect(@instance.send(:_mounter, :image).instance_variable_get(:@removed_uploaders)).to be_empty
+      end
+
       it "marks the previously uploaded file as removed" do
         allow(@instance).to receive(:read_uploader).and_return('bork.txt')
         @instance.image_cache = '1369894322-123-0123-1234/test.jpg'

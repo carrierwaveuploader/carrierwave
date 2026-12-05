@@ -159,14 +159,18 @@ module CarrierWave
     def cache_names=(cache_names)
       cache_names = cache_names.reject(&:blank?)
       return if cache_names.blank?
-      clear_unstaged
-      cache_names.each do |cache_name|
+      new_uploaders = cache_names.filter_map do |cache_name|
         uploader = blank_uploader
         uploader.retrieve_from_cache!(cache_name)
-        @uploaders << uploader
+        # The cached file can be gone, cleaned away before a form was submitted again
+        uploader unless uploader.blank?
       rescue CarrierWave::InvalidParameter
         # ignore
       end
+      return if new_uploaders.empty?
+
+      clear_unstaged
+      @uploaders.concat(new_uploaders)
       write_temporary_identifier
     end
 

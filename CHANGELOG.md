@@ -6,6 +6,7 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+* Ignore a cache name whose cached file is gone in `#{column}_cache=`, rather than writing it to the column and removing the file the record already had, as when a form is submitted again after its cache was cleaned away (@mshibuya)
 * Refuse an identifier which points out of the store dir in `#retrieve_from_store!`, as `#adopt!` already did, so a record whose identifier column was written by something other than CarrierWave cannot name a file elsewhere on the filesystem (reported by Adam Korcz [@AdamKorcz](https://github.com/AdamKorcz), @mshibuya)
 
 ## 4.0.0.rc - 2026-10-12

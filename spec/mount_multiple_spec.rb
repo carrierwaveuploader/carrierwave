@@ -525,10 +525,52 @@ describe CarrierWave::Mount do
         before do
           instance.images = [test_file_stub]
           instance.store_images!
+          CarrierWave::SanitizedFile.new(test_file_stub).copy_to(public_path('uploads/tmp/1369894322-123-0123-1234/monkey.jpg'))
           instance.images_cache = ['1369894322-123-0123-1234/monkey.jpg'].to_json
         end
 
         it { expect(instance.images[0].current_path).to match(/monkey.jpg$/) }
+      end
+
+      context "when the cached file is gone" do
+        before do
+          instance.images = [test_file_stub]
+          instance.store_images!
+          instance.images_cache = ['1369894322-123-0123-1234/gone.jpg'].to_json
+        end
+
+        it "keeps the previously stored file" do
+          expect(instance.images.map(&:current_path)).to eq([public_path("uploads/#{test_file_name}")])
+          expect(instance.send(:_mounter, :images).instance_variable_get(:@removed_uploaders)).to be_empty
+        end
+      end
+
+      context "when a cache name whose file is gone comes with a valid one" do
+        before { instance.images_cache = ['1369894322-123-0123-1234/test.jpg', '1369894322-123-0123-1234/gone.jpg'].to_json }
+
+        it "retrieves the valid one only" do
+          expect(instance.images.map(&:cache_name)).to eq(['1369894322-123-0123-1234/test.jpg'])
+        end
+      end
+
+      context "when retrieving one of the cache names raises" do
+        before do
+          uploader.class_eval do
+            def retrieve_from_cache!(cache_name)
+              raise 'retrieval failed' if cache_name.end_with?('broken.jpg')
+
+              super
+            end
+          end
+          instance.images = [test_file_stub]
+          instance.store_images!
+        end
+
+        it "leaves the mounted files as they were" do
+          expect { instance.images_cache = ['1369894322-123-0123-1234/test.jpg', '1369894322-123-0123-1234/broken.jpg'].to_json }.to raise_error('retrieval failed')
+          expect(instance.images.map(&:current_path)).to eq([public_path("uploads/#{test_file_name}")])
+          expect(instance.send(:_mounter, :images).instance_variable_get(:@removed_uploaders)).to be_empty
+        end
       end
 
       context "doesn't write over a previously assigned file" do
