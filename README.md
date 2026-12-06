@@ -319,6 +319,18 @@ class NoJsonUploader < CarrierWave::Uploader::Base
 end
 ```
 
+These checks run whenever a file becomes the one the uploader is to store: as it is
+cached, and again when a file which is already in the cache is taken up by its cache
+name, which is what `#{column}_cache=` does and how a direct upload is completed.
+Nothing says the cache holds what this uploader put there, so it is checked rather
+than taken on trust.
+
+What is checked is the file, and a check of your own belongs where CarrierWave's own
+are, on `before :stage`, which is given the file being taken on. An uploader which keeps
+something other than the file's content at rest -- one which encrypts it, say -- has to
+hand over a file which reads as that content, rather than answering for it in the
+uploader's own `#read` and `#content_type`.
+
 ### CVE-2016-3714 (ImageTragick)
 This version of CarrierWave has the ability to mitigate CVE-2016-3714. However, you **MUST** set a content_type_allowlist in your uploaders for this protection to be effective, and you **MUST** either disable ImageMagick's default SVG delegate or use the RSVG delegate for SVG processing.
 
@@ -1358,6 +1370,7 @@ process
 remove
 retrieve_from_cache
 retrieve_from_store
+stage
 store
 ```
 

@@ -157,4 +157,31 @@ describe CarrierWave::Uploader do
       end
     end
   end
+
+  describe '#retrieve_from_cache!' do
+    subject { uploader.retrieve_from_cache!("#{cache_id}/landscape.jpg") }
+
+    before do
+      uploader_class.include(CarrierWave::MiniMagick)
+      allow(uploader).to receive(:width_range).and_return(range)
+      FileUtils.mkdir_p(public_path("uploads/tmp/#{cache_id}"))
+      FileUtils.cp(file_path('landscape.jpg'), public_path("uploads/tmp/#{cache_id}/landscape.jpg"))
+    end
+
+    context "when the width is within the range" do
+      let(:range) { 1..1000 }
+
+      it "doesn't raise an integrity error" do
+        expect { subject }.not_to raise_error
+      end
+    end
+
+    context "when the width is above the maximum" do
+      let(:range) { 1..100 }
+
+      it "raises an integrity error" do
+        expect { subject }.to raise_error(CarrierWave::IntegrityError)
+      end
+    end
+  end
 end

@@ -4,7 +4,7 @@ module CarrierWave
       extend ActiveSupport::Concern
 
       included do
-        before :cache, :check_content_type_allowlist!
+        before :stage, :check_content_type_allowlist!
       end
 
       ##

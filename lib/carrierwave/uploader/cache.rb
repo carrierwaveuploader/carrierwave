@@ -152,17 +152,19 @@ module CarrierWave
         self.cache_id = CarrierWave.generate_cache_id unless cache_id
 
         @identifier = nil
-        @staged = true
         @filename = new_file.filename
         self.original_filename = new_file.filename
 
         begin
           # first, create a workfile on which we perform processings
-          if move_to_cache
-            @file = new_file.move_to(File.expand_path(workfile_path, root), permissions, directory_permissions)
-          else
-            @file = new_file.copy_to(File.expand_path(workfile_path, root), permissions, directory_permissions)
-          end
+          workfile =
+            if move_to_cache
+              new_file.move_to(File.expand_path(workfile_path, root), permissions, directory_permissions)
+            else
+              new_file.copy_to(File.expand_path(workfile_path, root), permissions, directory_permissions)
+            end
+
+          stage(workfile)
 
           with_callbacks(:cache, @file) do
             @file = cache_storage.cache!(@file)
@@ -199,9 +201,8 @@ module CarrierWave
       def retrieve_from_cache!(cache_name)
         with_callbacks(:retrieve_from_cache, cache_name) do
           self.cache_id, self.original_filename = cache_name.to_s.split('/', 2)
-          @staged = true
           @filename = original_filename
-          @file = cache_storage.retrieve_from_cache!(full_original_filename)
+          stage(cache_storage.retrieve_from_cache!(full_original_filename))
         end
       end
 
@@ -225,6 +226,23 @@ module CarrierWave
       attr_reader :cache_id
 
     private
+
+      ##
+      # Takes the given file on as this uploader's own, be it one being uploaded or one
+      # already in the cache, whose name the application was handed back. What a file
+      # holds is whatever put it there, so this is where it is checked; an empty one is
+      # a cache entry which is gone, and holds nothing to check.
+      #
+      # === Parameters
+      #
+      # [file (CarrierWave::SanitizedFile)] the file to take on
+      #
+      def stage(file)
+        @staged = true
+        return @file = file if file.empty?
+
+        with_callbacks(:stage, file) { @file = file }
+      end
 
       def workfile_path(for_file=original_filename)
         File.join(CarrierWave.tmp_path, @cache_id, version_name.to_s, for_file)

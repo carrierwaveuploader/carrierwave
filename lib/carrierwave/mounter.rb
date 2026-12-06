@@ -160,12 +160,16 @@ module CarrierWave
       cache_names = cache_names.reject(&:blank?)
       return if cache_names.blank?
       new_uploaders = cache_names.filter_map do |cache_name|
-        uploader = blank_uploader
-        uploader.retrieve_from_cache!(cache_name)
-        # The cached file can be gone, cleaned away before a form was submitted again
-        uploader unless uploader.blank?
-      rescue CarrierWave::InvalidParameter
-        # ignore
+        attempt = handle_error do
+          uploader = blank_uploader
+          uploader.retrieve_from_cache!(cache_name)
+          # The cached file can be gone, cleaned away before a form was submitted again
+          uploader unless uploader.blank?
+        rescue CarrierWave::InvalidParameter
+          # ignore
+        end
+        # A refusal didn't ask for the mounted file to go
+        attempt unless attempt.is_a?(CarrierWave::UploadError)
       end
       return if new_uploaders.empty?
 

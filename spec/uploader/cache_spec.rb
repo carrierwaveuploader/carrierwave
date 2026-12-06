@@ -436,6 +436,42 @@ describe CarrierWave::Uploader do
     end
   end
 
+  describe "validating a file which did not come through #cache!" do
+    let(:uploader_class) do
+      Class.new(CarrierWave::Uploader::Base) do
+        def content_type_allowlist; %w[image/png]; end
+      end
+    end
+
+    before do
+      FileUtils.mkdir_p(public_path("uploads/tmp/#{cache_id}"))
+      FileUtils.cp(file_path('bork.txt'), public_path("uploads/tmp/#{cache_id}/bork.txt"))
+      FileUtils.cp(file_path('landscape_copy.png'), public_path("uploads/tmp/#{cache_id}/shot.png"))
+    end
+
+    it "refuses one the uploader wouldn't have taken on the way in" do
+      expect {
+        uploader.retrieve_from_cache!("#{cache_id}/bork.txt")
+      }.to raise_error(CarrierWave::IntegrityError)
+    end
+
+    it "takes one it would have" do
+      expect { uploader.retrieve_from_cache!("#{cache_id}/shot.png") }.not_to raise_error
+    end
+
+    it "has nothing to check in one which is gone" do
+      expect { uploader.retrieve_from_cache!("#{cache_id}/gone.png") }.not_to raise_error
+
+      expect(uploader).to be_blank
+    end
+
+    it "leaves an uploader which says nothing about content alone" do
+      plain = Class.new(CarrierWave::Uploader::Base).new
+
+      expect { plain.retrieve_from_cache!("#{cache_id}/bork.txt") }.not_to raise_error
+    end
+  end
+
   describe '#cache_storage' do
     it "is the storage of the uploader, when no cache storage is configured" do
       expect(uploader.send(:cache_storage)).to be(uploader.send(:storage))

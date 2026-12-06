@@ -339,6 +339,37 @@ describe CarrierWave::Mount do
         @instance.image_cache = '1369894322-123-0123-1234/test.jpg'
         expect(@instance.send(:_mounter, :image).instance_variable_get(:@removed_uploaders).map(&:identifier)).to eq ['bork.txt']
       end
+
+      context "when the cached file is not one the uploader takes" do
+        before do
+          @uploader.class_eval do
+            def content_type_allowlist; %w[image/png]; end
+          end
+        end
+
+        it "records the refusal, rather than raising out of the assignment" do
+          expect { @instance.image_cache = '1369894322-123-0123-1234/test.jpg' }.not_to raise_error
+
+          expect(@instance.image_integrity_error).to be_an_instance_of(CarrierWave::IntegrityError)
+          expect(@instance.image).to be_blank
+        end
+
+        it "raises when the mount asks for integrity errors to be raised" do
+          @instance.class.mount_uploader(:image, @uploader, ignore_integrity_errors: false)
+
+          expect { @instance.image_cache = '1369894322-123-0123-1234/test.jpg' }
+            .to raise_error(CarrierWave::IntegrityError)
+        end
+
+        it "keeps the file already mounted, as assigning #image does" do
+          allow(@instance).to receive(:read_uploader).and_return('bork.txt')
+          @instance.image_cache = '1369894322-123-0123-1234/test.jpg'
+
+          expect(@instance.image.identifier).to eq('bork.txt')
+          expect(@instance.send(:_mounter, :image).instance_variable_get(:@removed_uploaders)).to be_empty
+          expect(@instance).not_to have_received(:write_uploader)
+        end
+      end
     end
 
     describe "#remote_image_url" do

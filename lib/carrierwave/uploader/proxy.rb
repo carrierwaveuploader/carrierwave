@@ -110,6 +110,24 @@ module CarrierWave
         file.try(:content_type)
       end
 
+    private
+
+      ##
+      # Answers as though the given file were this uploader's own, for the duration of
+      # the block. A file on its way in is not the uploader's yet: a check it doesn't
+      # pass refuses it, and the uploader is left as it was.
+      #
+      # === Parameters
+      #
+      # [file (CarrierWave::SanitizedFile)] the file to answer for
+      #
+      def with_file(file)
+        previous, @file = @file, file
+        yield
+      ensure
+        @file = previous
+      end
+
     end # Proxy
   end # Uploader
 end # CarrierWave
