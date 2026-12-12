@@ -290,11 +290,11 @@ module CarrierWave
       if file.is_a?(Hash)
         @file = file["tempfile"] || file[:tempfile]
         @original_filename = file["filename"] || file[:filename]
-        @declared_content_type = file["content_type"] || file[:content_type] || file["type"] || file[:type]
+        @raw_declared_content_type = file["content_type"] || file[:content_type] || file["type"] || file[:type]
       else
         @file = file
         @original_filename = nil
-        @declared_content_type = nil
+        @raw_declared_content_type = nil
       end
     end
 
@@ -320,19 +320,14 @@ module CarrierWave
       name.to_s
     end
 
+    # Clients occasionally declare more than one MIME type ("image/png; text/html",
+    # "image/png, text/html"), which Marcel 2 rejects as a whole, so only the first is read.
     def declared_content_type
-      @declared_content_type ||
-        if @file.respond_to?(:content_type) && @file.content_type
-          Marcel::MimeType.for(declared_type: first_declared_content_type(@file.content_type))
-        end
-    end
+      raw = @raw_declared_content_type ||
+            (@file.content_type if @file.respond_to?(:content_type) && @file.content_type)
+      return if raw.nil?
 
-    # Clients occasionally send more than one MIME type in a single header
-    # (e.g. "image/png; text/html" or "image/png, text/html"). Marcel 2 validates
-    # the declared type against the RFC grammar and rejects such values, so pick
-    # the first media type ourselves before handing it over.
-    def first_declared_content_type(content_type)
-      content_type.to_s.strip.split(/[;,\s]/, 2).first
+      Marcel::MimeType.for(declared_type: raw.to_s.strip[/[^;,\s]*/])
     end
 
     # Guess content type from its file extension. Limit what to be returned to prevent spoofing.

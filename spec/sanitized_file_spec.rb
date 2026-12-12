@@ -351,6 +351,14 @@ describe CarrierWave::SanitizedFile do
       expect(sanitized_file.content_type).to eq("image/png")
     end
 
+    it "uses the first one when multiple mime types are given in a hash" do
+      sanitized_file = CarrierWave::SanitizedFile.new(
+        tempfile: File.open(file_path("bork.txt")), filename: 'bork.txt', type: 'image/png, text/html'
+      )
+
+      expect(sanitized_file.content_type).to eq("image/png")
+    end
+
     it "drops content type parameters" do
       file = File.open(file_path("bork.txt"))
       allow(file).to receive(:content_type) { 'text/html; charset=utf-8' }
