@@ -342,7 +342,9 @@ describe CarrierWave::Uploader do
       end
 
       it "takes one the cached bytes alone would have been refused for" do
-        expect { uploader.retrieve_from_cache!("#{cache_id}/bork.txt") }.not_to raise_error
+        FileUtils.cp(file_path('bork.txt'), public_path("uploads/tmp/#{cache_id}/secret.jpg"))
+
+        expect { uploader.retrieve_from_cache!("#{cache_id}/secret.jpg") }.not_to raise_error
       end
 
       it "still refuses the upload itself on the way in" do
