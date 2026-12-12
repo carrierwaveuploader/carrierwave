@@ -206,7 +206,11 @@ module CarrierWave
       end
 
       def original_filename=(filename)
-        raise CarrierWave::InvalidParameter, "invalid filename" if filename =~ CarrierWave::SanitizedFile.sanitize_regexp
+        # A name of dots only is the cache directory or its parent, not a file in it
+        if filename =~ CarrierWave::SanitizedFile.sanitize_regexp || filename =~ /\A\.+\z/
+          raise CarrierWave::InvalidParameter, "invalid filename"
+        end
+
         @original_filename = filename
       end
 

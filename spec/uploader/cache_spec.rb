@@ -278,6 +278,16 @@ describe CarrierWave::Uploader do
         }.to raise_error(CarrierWave::InvalidParameter)
       end
     end
+
+    context "when the original filename names the cache directory itself" do
+      it "refuses it" do
+        ['.', '..', '...'].each do |filename|
+          expect {
+            uploader.retrieve_from_cache!("#{cache_id}/#{filename}")
+          }.to raise_error(CarrierWave::InvalidParameter)
+        end
+      end
+    end
   end
 
   describe "validating a file which comes from the cache" do
