@@ -83,6 +83,14 @@ describe CarrierWave::Uploader do
           }.not_to raise_error
         end
 
+        it "takes a character a regexp reads as the character it is" do
+          allow(@uploader).to receive(:extension_allowlist).and_return(%w(tx.))
+
+          expect {
+            @uploader.cache!(File.open(file_path('bork.txt')))
+          }.to raise_error(CarrierWave::IntegrityError)
+        end
+
         it "accepts extensions as regular expressions" do
           allow(@uploader).to receive(:extension_allowlist).and_return([/jpe?g/, 'gif', 'png'])
 
