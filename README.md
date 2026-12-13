@@ -274,7 +274,7 @@ end
 
 `/image\//` would admit SVG as well, which runs scripts when it is loaded as a document rather than through an `<img>` tag, so list the types you mean to serve.
 
-A content type allowlist checks the type the file's content shows, the type its last extension names, and for a name ending in `.gz`, `.br` or `.zst`, the type the name without that suffix names, as a web server may answer a request for `x.html` with a precompressed `x.html.gz`. A name without an extension is taken as `application/octet-stream`, as one with an extension it does not know, as a web server may send such a file without a type and leave the browser to guess it from the content. So a file uploaded without an extension, such as a `Blob` a browser sends as `blob`, is refused unless the list admits `application/octet-stream`.
+A content type allowlist checks the type the file's content shows, or the one the upload declares where it shows none, the type its last extension names, and for a name ending in `.gz`, `.br` or `.zst`, the type the name without that suffix names, as a web server may answer a request for `x.html` with a precompressed `x.html.gz`. A name without an extension is taken as `application/octet-stream`, as one with an extension it does not know, as a web server may send such a file without a type and leave the browser to guess it from the content. So a file uploaded without an extension, such as a `Blob` a browser sends as `blob`, is refused unless the list admits `application/octet-stream`.
 
 Apache goes further: it takes the type from the last extension it knows, so it serves `x.html.jfif` as `text/html`, as `.jfif` is not in its `mime.types`. When the files are kept under the public directory for the web server to serve by name, set an `extension_allowlist` which writes out the extensions you accept, such as the one above, so that the last extension is always one the web server knows.
 
@@ -312,25 +312,23 @@ content it put there, and so is checked against that content rather than against
 ciphertext. The extension is taken from the file's name, which such an uploader leaves
 alone.
 
-### CVE-2016-3714 (ImageTragick)
-This version of CarrierWave has the ability to mitigate CVE-2016-3714. However, you **MUST** set a content_type_allowlist in your uploaders for this protection to be effective, and you **MUST** either disable ImageMagick's default SVG delegate or use the RSVG delegate for SVG processing.
+### ImageMagick security policy
 
+An upload crafted to reach one of ImageMagick's more dangerous coders can have it read, write or delete files other than the image, and an image declaring a far larger canvas than its size can exhaust memory. CarrierWave::MiniMagick and CarrierWave::RMagick therefore add [a policy of CarrierWave's own](lib/carrierwave/image_magick_policy/policy.xml) to your ImageMagick's. It denies the coders which reach other files, as the ImageTragick exploits (CVE-2016-3714 and related) did, along with Ghostscript (PostScript and PDF) and ImageMagick's own SVG renderer; SVG still works where ImageMagick uses librsvg. It also limits an image to 16KP by 16KP and 128MP, within 256MiB of memory.
 
-A valid allowlist that will restrict your uploader to images only, and mitigate the CVE is:
+To process what it denies, or larger images, copy that policy, change what you need, put it where your ImageMagick reads it (its `policy.xml` or a directory in `MAGICK_CONFIGURE_PATH`), and state in an initializer that you have made sure it is safe:
 
 ```ruby
-class MyUploader < CarrierWave::Uploader::Base
-  def extension_allowlist
-    %w(jpg jpeg gif png)
-  end
-
-  def content_type_allowlist
-    %w(image/jpeg image/gif image/png)
-  end
+CarrierWave.configure do |config|
+  config.dangerously_trust_image_magick_policy = true
 end
 ```
 
-**WARNING**: A `content_type_allowlist` is the only form of allowlist or denylist supported by CarrierWave that can effectively mitigate against CVE-2016-3714. Use of `extension_allowlist` will not inspect the file headers, and thus still leaves your application open to the vulnerability.
+CarrierWave then leaves ImageMagick's policy to you. Recent releases of Rails add a policy of their own through Active Storage, which denies Ghostscript as well, so a Rails application processing PDF has to allow it there too. Later releases may add rules to CarrierWave's policy, which the CHANGELOG will say; a copy does not get them.
+
+#### RMagick was loaded first
+
+RMagick reads the policy once, as it is loaded, and CarrierWave::RMagick loads it after adding CarrierWave's. Keep Bundler from loading it first with `gem "rmagick", require: false`, and look for an earlier `require "rmagick"` in your own code.
 
 ### Filenames and unicode chars
 

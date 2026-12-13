@@ -50,6 +50,7 @@ module CarrierWave
         add_config :download_retry_wait_time
         add_config :skip_ssrf_protection
         add_config :dangerously_accept_names_served_by_another_extension
+        add_config :dangerously_trust_image_magick_policy
 
         # set default values
         reset_config
@@ -222,6 +223,7 @@ module CarrierWave
             config.download_retry_wait_time = 5
             config.skip_ssrf_protection = false
             config.dangerously_accept_names_served_by_another_extension = false
+            config.dangerously_trust_image_magick_policy = false
           end
         end
       end

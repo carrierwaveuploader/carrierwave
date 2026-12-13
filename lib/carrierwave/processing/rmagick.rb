@@ -59,6 +59,7 @@ module CarrierWave
     extend ActiveSupport::Concern
 
     included do
+      CarrierWave::ImageMagickPolicy.apply_before_loading_rmagick
       begin
         require "rmagick"
       rescue LoadError

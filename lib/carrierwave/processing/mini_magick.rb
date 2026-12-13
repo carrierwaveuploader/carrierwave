@@ -57,6 +57,7 @@ module CarrierWave
 
     included do
       require "image_processing/mini_magick"
+      CarrierWave::ImageMagickPolicy.apply
     end
 
     module ClassMethods
