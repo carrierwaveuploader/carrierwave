@@ -330,6 +330,21 @@ CarrierWave then leaves ImageMagick's policy to you. Recent releases of Rails ad
 
 RMagick reads the policy once, as it is loaded, and CarrierWave::RMagick loads it after adding CarrierWave's. Keep Bundler from loading it first with `gem "rmagick", require: false`, and look for an earlier `require "rmagick"` in your own code.
 
+### libvips untrusted operations
+
+libvips marks some of its loaders and savers as untrusted, as they are only safe with input you trust: PDF, SVG, JPEG 2000, JPEG XL, Netpbm and FITS among them, and anything handed to ImageMagick. libvips picks a loader by what a file's bytes are, not by its name, so any upload can reach one. CarrierWave::Vips therefore has them blocked: ImageProcessing 2 and Active Storage block them themselves, and CarrierWave::Vips does it under ImageProcessing 1. It raises if your libvips or ruby-vips is too old for that, as it takes libvips 8.13 and ruby-vips 2.2.1.
+
+Allow one again only if the files reaching it come from people you trust, such as your own staff. An upload from anyone else can reach it whatever the uploader is meant for, so for those, keep the operation blocked and process such files somewhere isolated instead. To allow one, do it in an initializer:
+
+```ruby
+# config/initializers/carrierwave.rb
+ActiveSupport.on_load(:carrierwave_vips) do
+  Vips.block("VipsForeignLoadPdf", false)
+end
+```
+
+The block runs once they are blocked, under ImageProcessing 1 and 2 alike, and an application which already allows them again as ImageProcessing 2 documents keeps working. `vips -l` lists the operations and says which are untrusted, and a name such as `VipsForeignLoadPdf` covers the loaders under it, from a file and from memory alike. What you allow is allowed for every uploader, and for anything else using libvips in the same process, so give the other uploaders a `content_type_allowlist` which leaves it out.
+
 ### Filenames and unicode chars
 
 Another security issue you should care for is the file names (see

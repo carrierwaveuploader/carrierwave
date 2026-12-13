@@ -53,9 +53,26 @@ module CarrierWave
     extend ActiveSupport::Concern
 
     included do
+      CarrierWave::Vips.load_vips
+    end
+
+    ##
+    # Loads libvips and has it block its untrusted operations, once.
+    # See "libvips untrusted operations" in the README.
+    #
+    def self.load_vips
+      return if @vips_loaded
+
       require "image_processing/vips"
       # We need to disable caching since we're editing images in place.
       ::Vips.cache_set_max(0)
+      unless ::Vips.respond_to?(:block_untrusted)
+        raise "libvips cannot block its untrusted operations without libvips 8.13 and ruby-vips 2.2.1 or later. See https://github.com/carrierwaveuploader/carrierwave#libvips-untrusted-operations"
+      end
+      # ImageProcessing 2 blocks them itself as it loads
+      ::Vips.block_untrusted(true) if Gem::Version.new(ImageProcessing::VERSION) < Gem::Version.new("2")
+      @vips_loaded = true
+      ActiveSupport.run_load_hooks(:carrierwave_vips, ::Vips)
     end
 
     module ClassMethods
