@@ -54,6 +54,7 @@ module CarrierWave
         add_config :skip_ssrf_protection
         add_config :ssrf_filter_options
         add_config :dangerously_accept_names_served_by_another_extension
+        add_config :dangerously_trust_image_magick_policy
 
         # set default values
         reset_config
@@ -228,6 +229,7 @@ module CarrierWave
             config.skip_ssrf_protection = false
             config.ssrf_filter_options = {}
             config.dangerously_accept_names_served_by_another_extension = false
+            config.dangerously_trust_image_magick_policy = false
           end
         end
       end

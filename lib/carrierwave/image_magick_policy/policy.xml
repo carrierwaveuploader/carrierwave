@@ -1,0 +1,83 @@
+<!--
+  The ImageMagick security policy of CarrierWave, added to the one of the host through
+  MAGICK_CONFIGURE_PATH when an uploader includes CarrierWave::MiniMagick or CarrierWave::RMagick.
+  To use a policy of your own instead, see "ImageMagick security policy" in the README of
+  CarrierWave.
+
+  This file must work under both ImageMagick 6 and ImageMagick 7, so it uses only the "coder",
+  "delegate", "path" and "resource" domains, which every release of both honors.
+
+  A coder rule matches one token, and several tokens name the same reader (PS, EPS, EPI, EPSF,
+  EPSI, EPT; PDF, AI, EPDF, PDFA, POCKETMOD), so every token is denied.
+
+  A resource limit here is the one ImageMagick uses, whether the one of the host is looser or
+  stricter, as the first value read wins.
+
+  Do not put a backtick or an apostrophe anywhere in this file, comments included. The tokenizer
+  of ImageMagick takes either as an opening quote and silently drops every rule up to the next
+  apostrophe, or to the end of the file.
+-->
+<policymap>
+  <!-- Scripting coder that reads and writes files named inside the image. -->
+  <policy domain="coder" rights="none" pattern="MSL"/>
+
+  <!-- Coders that read a file, or delete one, other than the image being processed. -->
+  <policy domain="coder" rights="none" pattern="EPHEMERAL"/>
+  <policy domain="coder" rights="none" pattern="TEXT"/>
+
+  <!-- Coder that reads back a pixel cache from a file the image header names. -->
+  <policy domain="coder" rights="none" pattern="MPC"/>
+
+  <!-- Coders that display to a screen. -->
+  <policy domain="coder" rights="none" pattern="SHOW"/>
+  <policy domain="coder" rights="none" pattern="WIN"/>
+  <policy domain="coder" rights="none" pattern="PLT"/>
+
+  <!-- Coders that read a reference from outside the image, remote or local. FILE reads file://. -->
+  <policy domain="coder" rights="none" pattern="URL"/>
+  <policy domain="coder" rights="none" pattern="HTTP"/>
+  <policy domain="coder" rights="none" pattern="HTTPS"/>
+  <policy domain="coder" rights="none" pattern="FTP"/>
+  <policy domain="coder" rights="none" pattern="FILE"/>
+
+  <!-- Interpreters that read and write files of their own: Ghostscript behind PS and PDF and
+       their aliases, GhostXPS and GhostPCL behind XPS and PCL. The delegate rule covers builds
+       which run Ghostscript as a command, the coder rules builds which link it in. -->
+  <policy domain="delegate" rights="none" pattern="gs"/>
+  <policy domain="coder" rights="none" pattern="PS"/>
+  <policy domain="coder" rights="none" pattern="PS2"/>
+  <policy domain="coder" rights="none" pattern="PS3"/>
+  <policy domain="coder" rights="none" pattern="EPS"/>
+  <policy domain="coder" rights="none" pattern="EPS2"/>
+  <policy domain="coder" rights="none" pattern="EPS3"/>
+  <policy domain="coder" rights="none" pattern="EPI"/>
+  <policy domain="coder" rights="none" pattern="EPSF"/>
+  <policy domain="coder" rights="none" pattern="EPSI"/>
+  <policy domain="coder" rights="none" pattern="EPT"/>
+  <policy domain="coder" rights="none" pattern="EPT2"/>
+  <policy domain="coder" rights="none" pattern="EPT3"/>
+  <policy domain="coder" rights="none" pattern="PDF"/>
+  <policy domain="coder" rights="none" pattern="AI"/>
+  <policy domain="coder" rights="none" pattern="EPDF"/>
+  <policy domain="coder" rights="none" pattern="PDFA"/>
+  <policy domain="coder" rights="none" pattern="POCKETMOD"/>
+  <policy domain="coder" rights="none" pattern="XPS"/>
+  <policy domain="coder" rights="none" pattern="PCL"/>
+
+  <!-- The SVG renderer built into ImageMagick, which draws any local image an SVG names by its path.
+       Where ImageMagick is built with librsvg, SVG is drawn by librsvg instead and keeps
+       working; elsewhere SVG cannot be processed. -->
+  <policy domain="coder" rights="none" pattern="MSVG"/>
+
+  <!-- Indirect reads such as text:@/etc/passwd, which substitute a file for an argument. -->
+  <policy domain="path" rights="none" pattern="@*"/>
+
+  <!-- Limits against an image which declares a far larger canvas than its size, as the default policy
+       of Debian 12 sets them. -->
+  <policy domain="resource" name="width" value="16KP"/>
+  <policy domain="resource" name="height" value="16KP"/>
+  <policy domain="resource" name="area" value="128MP"/>
+  <policy domain="resource" name="memory" value="256MiB"/>
+  <policy domain="resource" name="map" value="512MiB"/>
+  <policy domain="resource" name="disk" value="1GiB"/>
+</policymap>

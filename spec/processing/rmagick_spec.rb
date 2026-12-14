@@ -370,6 +370,7 @@ describe CarrierWave::RMagick, :rmagick => true do
 
   describe "when working with frames" do
     before do
+      allow(instance).to receive(:file).and_call_original
       def instance.cover
         manipulate! { |frame, index| frame if index.zero? }
       end
@@ -379,8 +380,8 @@ describe CarrierWave::RMagick, :rmagick => true do
 
     after { instance.instance_eval { undef cover } }
 
-    context "with a multi-page PDF" do
-      before { instance.cache! File.open(file_path("multi_page.pdf")) }
+    context "with a multi-frame image" do
+      before { instance.cache! File.open(file_path("multi_frame.gif")) }
 
       it "successfully processes" do
         klass.process :convert => 'jpg'
@@ -390,6 +391,15 @@ describe CarrierWave::RMagick, :rmagick => true do
       it "supports page specific transformations" do
         klass.process :cover
         instance.process!
+      end
+    end
+
+    context "with a multi-page PDF" do
+      before { instance.cache! File.open(file_path("multi_page.pdf")) }
+
+      it "is refused by CarrierWave's ImageMagick security policy" do
+        klass.process :convert => 'jpg'
+        expect { instance.process! }.to raise_error(CarrierWave::ProcessingError) { |e| expect(e.cause.message).to match(/security policy/) }
       end
     end
 
