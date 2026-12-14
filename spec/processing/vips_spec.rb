@@ -268,4 +268,47 @@ describe CarrierWave::Vips do
       end
     end
   end
+
+  describe ".load_vips" do
+    around do |example|
+      loaded = described_class.instance_variable_get(:@vips_loaded)
+      example.run
+    ensure
+      described_class.instance_variable_set(:@vips_loaded, loaded)
+    end
+
+    before do
+      # after the uploader above has loaded it
+      described_class.instance_variable_set(:@vips_loaded, nil)
+      allow(::Vips).to receive(:block_untrusted)
+      allow(ActiveSupport).to receive(:run_load_hooks)
+    end
+
+    it "blocks libvips's untrusted operations under ImageProcessing 1, before running the load hooks" do
+      stub_const("ImageProcessing::VERSION", "1.14.0")
+      described_class.load_vips
+      expect(::Vips).to have_received(:block_untrusted).with(true).ordered
+      expect(ActiveSupport).to have_received(:run_load_hooks).with(:carrierwave_vips, ::Vips).ordered
+    end
+
+    it "leaves that to ImageProcessing 2, which blocks them as it loads" do
+      stub_const("ImageProcessing::VERSION", "2.2.2")
+      described_class.load_vips
+      expect(::Vips).not_to have_received(:block_untrusted)
+      expect(ActiveSupport).to have_received(:run_load_hooks).with(:carrierwave_vips, ::Vips)
+    end
+
+    it "does it once" do
+      described_class.load_vips
+      Class.new(CarrierWave::Uploader::Base) { include CarrierWave::Vips }
+      expect(ActiveSupport).to have_received(:run_load_hooks).once
+    end
+
+    it "raises when libvips cannot block them" do
+      allow(::Vips).to receive(:respond_to?).and_call_original
+      allow(::Vips).to receive(:respond_to?).with(:block_untrusted).and_return(false)
+      expect { described_class.load_vips }.to raise_error(RuntimeError, /#libvips-untrusted-operations/)
+      expect(ActiveSupport).not_to have_received(:run_load_hooks)
+    end
+  end
 end
