@@ -9,6 +9,12 @@ module CarrierWave
   # File, StringIO, Merb-style upload Hashes, as well as paths given as
   # Strings and Pathnames.
   #
+  # A String or a Pathname is read as a path on disk, and so is the +tempfile+
+  # of a Hash when it is a String. Never build one from user input, which could
+  # name any file the process can read: an uploader refuses a path given to
+  # #cache! unless +ensure_multipart_form+ is turned off, but a SanitizedFile
+  # built directly does not.
+  #
   # It's probably needlessly comprehensive and complex. Help is appreciated.
   #
   class SanitizedFile
