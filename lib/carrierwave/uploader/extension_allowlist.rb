@@ -57,7 +57,10 @@ module CarrierWave
 
       def allowlisted_extension?(allowlist, extension)
         downcase_extension = extension.downcase
-        Array(allowlist).any? { |item| downcase_extension =~ /\A#{item}\z/i }
+        Array(allowlist).any? do |item|
+          item = Regexp.quote(item) if item.class != Regexp
+          downcase_extension =~ /\A#{item}\z/i
+        end
       end
     end # ExtensionAllowlist
   end # Uploader

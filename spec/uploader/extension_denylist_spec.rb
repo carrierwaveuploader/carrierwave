@@ -98,6 +98,15 @@ describe CarrierWave::Uploader do
             expect { subject }.to raise_error(CarrierWave::IntegrityError)
           end
         end
+
+        context "when a denylisted extension carries a character a regexp reads" do
+          let(:test_file) { File.open(file_path('bork.txt')) }
+          let(:extension_denylist) { %w(tx.) }
+
+          it "takes it as the character it is" do
+            expect { subject }.not_to raise_error
+          end
+        end
       end
 
       context "when the denylist is a single value" do

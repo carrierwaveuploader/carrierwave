@@ -58,7 +58,10 @@ module CarrierWave
       end
 
       def denylisted_extension?(denylist, extension)
-        Array(denylist).any? { |item| extension =~ /\A#{item}\z/i }
+        Array(denylist).any? do |item|
+          item = Regexp.quote(item) if item.class != Regexp
+          extension =~ /\A#{item}\z/i
+        end
       end
     end
   end
