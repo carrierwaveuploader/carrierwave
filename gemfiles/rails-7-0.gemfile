@@ -8,4 +8,7 @@ gem "activerecord-jdbcsqlite3-adapter", platform: [:jruby, :truffleruby]
 # This Rails version passes the :quirks_mode keyword which json 3 removed
 gem "json", "< 3"
 
+# fog-aws 3.33.6 calls CGI.escapeURIComponent, which Ruby 2.7 lacks, while still declaring Ruby 2.0 or later
+gem "fog-aws", "< 3.33.6"
+
 gemspec :path => "../"
