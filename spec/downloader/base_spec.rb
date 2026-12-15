@@ -391,6 +391,201 @@ describe CarrierWave::Downloader::Base do
     end
   end
 
+  describe 'bounds on a download' do
+    let(:uploader_class) do
+      Class.new(CarrierWave::Uploader::Base) do
+        def size_range
+          0..1024
+        end
+      end
+    end
+
+    it 'refuses a body larger than size_range allows' do
+      stub_request(:get, uri).to_return(body: 'x' * 1025)
+      expect { subject.download(uri) }.to raise_error(CarrierWave::IntegrityError, /less than 1 KB/)
+    end
+
+    it 'refuses a Content-Length larger than size_range allows before reading the body' do
+      stub_request(:get, uri).to_return(body: 'x', headers: { 'Content-Length' => '1025' })
+      expect { subject.download(uri) }.to raise_error(CarrierWave::IntegrityError, /less than 1 KB/)
+    end
+
+    it 'accepts a body as large as size_range allows' do
+      stub_request(:get, uri).to_return(body: 'x' * 1024)
+      expect(subject.download(uri).read.bytesize).to eq 1024
+    end
+
+    it 'does not retry a body which is too large' do
+      uploader.download_retry_count = 1
+      uploader.download_retry_wait_time = 0
+      stub_request(:get, uri).to_return(body: 'x' * 1025)
+      expect { subject.download(uri) }.to raise_error(CarrierWave::IntegrityError)
+      expect(a_request(:get, uri)).to have_been_made.once
+    end
+
+    it 'refuses a body larger than size_range allows without SSRF protection' do
+      uploader.skip_ssrf_protection = true
+      WebMock.stub_request(:get, uri).to_return(body: 'x' * 1025)
+      expect { subject.download(uri) }.to raise_error(CarrierWave::IntegrityError, /less than 1 KB/)
+    end
+
+    context 'without size_range' do
+      let(:uploader_class) { Class.new(CarrierWave::Uploader::Base) }
+      before { stub_const('CarrierWave::Downloader::Base::DEFAULT_MAX_SIZE', 2048) }
+
+      it 'refuses a body larger than the default maximum' do
+        stub_request(:get, uri).to_return(body: 'x' * 2049)
+        expect { subject.download(uri) }.to raise_error(CarrierWave::IntegrityError, /less than 2 KB/)
+      end
+
+      it 'accepts a body as large as the default maximum' do
+        stub_request(:get, uri).to_return(body: 'x' * 2048)
+        expect(subject.download(uri).read.bytesize).to eq 2048
+      end
+    end
+
+    context 'with a server' do
+      let(:server) { TCPServer.new('127.0.0.1', 0) }
+      let(:uri) { "http://127.0.0.1:#{server.addr[1]}/test.jpg" }
+      let(:sent) { [] }
+      let(:endless) { Enumerator.new { |y| loop { y << 'x' * 512 } } }
+      let(:trickle) do
+        Enumerator.new do |y|
+          loop do
+            y << 'x'
+            sleep 0.05
+          end
+        end
+      end
+
+      # Answers requests by writing what the block yields, until the client goes away
+      def serve(&respond)
+        sent = self.sent
+        Thread.new do
+          loop do
+            client = server.accept
+            begin
+              client.readpartial(4096)
+              respond.call(lambda do |data|
+                client.write data
+                sent << data.bytesize
+              end)
+            rescue IOError, SystemCallError
+              # The client stopped reading
+            ensure
+              client.close
+            end
+          end
+        end
+      end
+
+      def chunked(write, chunks)
+        chunks.each { |chunk| write.call "#{chunk.bytesize.to_s(16)}\r\n#{chunk}\r\n" }
+        write.call "0\r\n\r\n"
+      end
+
+      def expect_to_run_out_of_time
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        expect { subject.download(uri) }.to raise_error(CarrierWave::DownloadError, /took longer than/)
+        expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
+      end
+
+      before do
+        WebMock.disable!
+        # The server stands in for a public host
+        allow(SsrfFilter).to receive(:unsafe_ip_address?).and_return(false)
+        allow(subject).to receive(:time_limit).with(1024).and_return(0.2)
+      end
+      after do
+        WebMock.enable!
+        server.close
+        @thread&.kill
+      end
+
+      [false, true].each do |skip|
+        context "with skip_ssrf_protection #{skip}" do
+          before { uploader.skip_ssrf_protection = skip }
+
+          it 'stops reading a body which does not end once it goes over size_range' do
+            @thread = serve do |write|
+              write.call "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nTransfer-Encoding: chunked\r\n\r\n"
+              chunked(write, endless)
+            end
+            expect { subject.download(uri) }.to raise_error(CarrierWave::IntegrityError)
+            expect(sent.sum).to be < 1024 * 1024
+          end
+
+          it 'stops reading a body which comes in too slowly' do
+            @thread = serve do |write|
+              write.call "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nTransfer-Encoding: chunked\r\n\r\n"
+              chunked(write, trickle)
+            end
+            expect_to_run_out_of_time
+          end
+
+          it 'stops reading headers which come in too slowly' do
+            @thread = serve do |write|
+              write.call "HTTP/1.1 200 OK\r\nX-Slow: "
+              trickle.each { |byte| write.call byte }
+            end
+            expect_to_run_out_of_time
+          end
+
+          it 'stops reading interim responses which do not end' do
+            @thread = serve do |write|
+              loop do
+                write.call "HTTP/1.1 100 Continue\r\n\r\n"
+                sleep 0.05
+              end
+            end
+            expect_to_run_out_of_time
+          end
+
+          it 'refuses headers too large to hold' do
+            @thread = serve do |write|
+              write.call "HTTP/1.1 200 OK\r\nX-Big: "
+              endless.each { |chunk| write.call chunk }
+            end
+            expect { subject.download(uri) }.to raise_error(CarrierWave::DownloadError) { |e| expect(e.message).not_to match(/took longer than/) }
+            expect(sent.sum).to be < 4 * 1024 * 1024
+          end
+
+          it 'refuses interim responses which do not end' do
+            @thread = serve do |write|
+              loop { write.call "HTTP/1.1 100 Continue\r\n\r\n" * 100 }
+            end
+            expect { subject.download(uri) }.to raise_error(CarrierWave::DownloadError) { |e| expect(e.message).not_to match(/took longer than/) }
+          end
+
+          it 'stops reading a redirect which comes in too slowly' do
+            @thread = serve do |write|
+              write.call "HTTP/1.1 302 Found\r\nLocation: #{uri}\r\nTransfer-Encoding: chunked\r\n\r\n"
+              chunked(write, trickle)
+            end
+            expect_to_run_out_of_time
+          end
+
+          it 'does not try again once out of time' do
+            uploader.download_retry_count = 1
+            uploader.download_retry_wait_time = 0
+            @thread = serve do |write|
+              write.call "HTTP/1.1 200 OK\r\nX-Slow: "
+              trickle.each { |byte| write.call byte }
+            end
+            expect(subject).not_to receive(:sleep)
+            expect_to_run_out_of_time
+          end
+        end
+      end
+    end
+  end
+
+  describe '#time_limit' do
+    it 'gives 10 seconds plus one for every MiB the download may read' do
+      expect(subject.time_limit(50 * 1024 * 1024)).to eq 60
+    end
+  end
+
   describe "#skip_ssrf_protection?" do
     context "when ssrf_protection is skipped" do
       let(:uri) { 'http://localhost/test.jpg' }

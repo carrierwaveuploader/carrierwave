@@ -1,4 +1,5 @@
 require 'open-uri'
+require 'timeout'
 require 'ssrf_filter'
 require 'addressable/uri'
 require 'carrierwave/downloader/remote_file'
@@ -15,6 +16,17 @@ module CarrierWave
       # Matches a host name with an optional port, but not a scheme like 'http://' or 'data:'
       HOSTISH = /\A[[:alnum:]][[:alnum:]\-._]*(?::\d+)?(?:[\/?#]|\z)/.freeze
       DEFAULT_SCHEME = 'https'.freeze
+      # The most a download may read when the uploader's size_range sets no maximum
+      DEFAULT_MAX_SIZE = 50 * 1024 * 1024
+      # By default, a download is given this many seconds, plus as many as it needs to read
+      # the most it may read at the slowest rate below
+      TIME_ALLOWANCE = 10
+      SLOWEST_RATE = 1024 * 1024 # bytes per second
+
+      # Raised in the thread downloading when its time is up. Not a Timeout::Error, which
+      # Net::HTTP takes for a failed attempt and retries
+      class TimeLimitExceeded < StandardError; end
+      private_constant :TimeLimitExceeded
 
       attr_reader :uploader
 
@@ -35,24 +47,18 @@ module CarrierWave
         headers = remote_headers.
           reverse_merge('User-Agent' => "CarrierWave/#{CarrierWave::VERSION}")
         uri = process_uri(url.to_s)
+        max_size = max_download_size
+        seconds = time_limit(max_size)
         begin
-          if skip_ssrf_protection?(uri)
-            response = OpenURI.open_uri(uri, headers)
-          else
-            request = nil
-            ssrf_options = @uploader.ssrf_filter_options || {}
-            if ::SsrfFilter::VERSION.to_f < 1.1
-              response = SsrfFilter.get(uri, headers: headers, **ssrf_options) do |req|
-                request = req
-              end
-            else
-              response = SsrfFilter.get(uri, headers: headers, request_proc: ->(req) { request = req }, **ssrf_options) do |res|
-                res.body # ensure to read body
-              end
-            end
-            response.uri = request.uri
-            response.value
-          end
+          # Covers the whole exchange, as the headers, interim responses and redirects can
+          # be dragged out as much as the body
+          response = Timeout.timeout(seconds, TimeLimitExceeded) { fetch(uri, headers, max_size) }
+        rescue TimeLimitExceeded
+          # Another attempt would run over as well
+          raise CarrierWave::DownloadError, "could not download file: it took longer than #{seconds.round} seconds"
+        rescue CarrierWave::IntegrityError, CarrierWave::DownloadError
+          # Going over what the download may read would happen again
+          raise
         rescue StandardError => e
           if @current_download_retry_count < @uploader.download_retry_count
             @current_download_retry_count += 1
@@ -124,6 +130,71 @@ module CarrierWave
       #
       def skip_ssrf_protection?(uri)
         @uploader.skip_ssrf_protection
+      end
+
+      ##
+      # How many seconds a download may take. You can override this to give more or less time.
+      #
+      # === Parameters
+      #
+      # [max_size (Integer)] The most the download may read, in bytes
+      #
+      # === Examples
+      #
+      #     class CarrierWave::Downloader::CustomDownloader < CarrierWave::Downloader::Base
+      #       def time_limit(max_size)
+      #         300
+      #       end
+      #     end
+      #
+      #     my_uploader.downloader = CarrierWave::Downloader::CustomDownloader
+      #
+      def time_limit(max_size)
+        TIME_ALLOWANCE + max_size.fdiv(SLOWEST_RATE)
+      end
+
+    private
+
+      # A file larger than size_range allows would be refused once cached, so reading
+      # more than that is never needed
+      def max_download_size
+        size_range = @uploader.size_range
+        size_range.is_a?(::Range) ? size_range.max : DEFAULT_MAX_SIZE
+      end
+
+      def fetch(uri, headers, max_size)
+        if skip_ssrf_protection?(uri)
+          options = {
+            content_length_proc: ->(length) { check_download_size!(length, max_size) if length },
+            progress_proc: ->(size) { check_download_size!(size, max_size) }
+          }
+          OpenURI.open_uri(uri, headers.merge(options))
+        else
+          request = nil
+          response = SsrfFilter.get(uri, headers: headers, request_proc: ->(req) { request = req }, **(@uploader.ssrf_filter_options || {})) do |res|
+            read_body(res, max_size)
+          end
+          response.uri = request.uri
+          response.value
+          response
+        end
+      end
+
+      def read_body(response, max_size)
+        check_download_size!(response.content_length, max_size) if response.content_length
+        body = +''
+        has_body = response.read_body do |chunk|
+          body << chunk
+          check_download_size!(body.bytesize, max_size)
+        end
+        # A response without a body, such as one to HEAD or with 204, keeps its nil
+        response.body = body if has_body
+      end
+
+      def check_download_size!(size, max_size)
+        return if size <= max_size
+
+        raise CarrierWave::IntegrityError, I18n.translate(:"errors.messages.max_size_error", max_size: ActiveSupport::NumberHelper.number_to_human_size(max_size))
       end
     end
   end

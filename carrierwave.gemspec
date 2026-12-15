@@ -25,7 +25,8 @@ Gem::Specification.new do |s|
   s.add_dependency "image_processing", [">= 1.1", "< 3"]
   s.add_dependency "marcel", [">= 1.0.0", "< 3"]
   s.add_dependency "addressable", "~> 2.6"
-  s.add_dependency "ssrf_filter", "~> 1.0"
+  s.add_dependency "ssrf_filter", "~> 1.1"
+  s.add_dependency "net-http", ">= 0.10.0"
   s.add_development_dependency "csv", "~> 3.0"
   s.add_development_dependency "cucumber"
   s.add_development_dependency "rspec", "~> 3.4"
