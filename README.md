@@ -581,6 +581,32 @@ failures automatically with attribute validation errors. If you aren't, or you
 disable CarrierWave's `validate_download` option, you'll need to handle those
 errors yourself.
 
+A download stops once it goes over the uploader's `size_range`, or over 50 MB when
+`size_range` sets no maximum, and is refused as the file would be. It is given 10 seconds,
+plus one for every MB it may read, for the whole exchange, headers and redirects included.
+Define `size_range` to take larger files, and
+override `time_limit` in a custom downloader to give more or less time:
+
+```ruby
+class CarrierWave::Downloader::CustomDownloader < CarrierWave::Downloader::Base
+  def time_limit(max_size)
+    300
+  end
+end
+
+class MyUploader < CarrierWave::Uploader::Base
+  self.downloader = CarrierWave::Downloader::CustomDownloader
+end
+```
+
+The limit applies to each download: every retry, and every URL given to
+`remote_#{column}_urls=`, gets its own.
+
+Downloading needs net-http 0.10.0 or later, which refuses response headers over 1 MB:
+before it, net-http keeps whatever a server sends as headers in memory. Add
+`gem "net-http", ">= 0.10.0"` to your Gemfile, or a download raises. It needs Ruby 2.7
+or later, so on Ruby 2.5 and 2.6 remote files cannot be downloaded.
+
 ### Retry option for download from remote location
 If you want to retry the download from the Remote URL, enable the download_retry_count option, an error occurs during download, it will try to execute the specified number of times.
 This option is effective when the remote destination is unstable.
@@ -691,6 +717,9 @@ end
 It's a good idea to test your uploaders in isolation. In order to speed up your
 tests, it's recommended to switch off processing in your tests, and to use the file storage.
 Also, you can disable SSRF protection at your own risk using the `skip_ssrf_protection` configuration.
+Do so only where every URL a download is given points to a host you trust, including those
+end users enter through `remote_#{column}_url=`: besides letting a download reach private
+addresses, it reads the body of a redirect in full.
 
 In Rails you could do that by adding an initializer with:
 

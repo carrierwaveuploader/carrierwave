@@ -178,4 +178,30 @@ RSpec.configure do |config|
   if RUBY_ENGINE == 'jruby'
     config.filter_run_excluding :rmagick => true
   end
+  unless defined?(Net::HTTPResponse::MAX_RESPONSE_HEADER_LENGTH)
+    # Ruby 2.5 and 2.6 cannot have net-http 0.10.0, without which a download raises,
+    # so let the rest of what a download does be checked there
+    config.before do
+      allow_any_instance_of(CarrierWave::Downloader::Base).to receive(:refuse_unbounded_headers!)
+    end
+  end
+end
+
+# ssrf_filter 1.0, the latest Ruby 2.5 can have, cannot bound what a download reads, so a
+# download through it is refused, and what an example checks past that cannot be reached
+if Gem::Version.new(SsrfFilter::VERSION) < Gem::Version.new('1.1')
+  module CarrierWave
+    module Test
+      module SkipDownloadThroughSsrfFilter
+        def download(url, *args)
+          example = RSpec.current_example
+          if example && !example.metadata[:ssrf_filter_refusal] && !skip_ssrf_protection?(process_uri(url.to_s))
+            example.example_group_instance.skip 'needs ssrf_filter 1.1 or later'
+          end
+          super
+        end
+      end
+    end
+  end
+  CarrierWave::Downloader::Base.prepend CarrierWave::Test::SkipDownloadThroughSsrfFilter
 end
