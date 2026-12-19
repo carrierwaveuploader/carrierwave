@@ -34,6 +34,7 @@ module CarrierWave
         add_config :fog_directory
         add_config :fog_public
         add_config :fog_authenticated_url_expiration
+        add_config :direct_upload_expiration
         add_config :fog_use_ssl_for_aws
         add_config :fog_aws_accelerate
         add_config :fog_aws_fips
@@ -199,6 +200,7 @@ module CarrierWave
             config.fog_credentials = {}
             config.fog_public = true
             config.fog_authenticated_url_expiration = 600
+            config.direct_upload_expiration = 600
             config.fog_use_ssl_for_aws = true
             config.fog_aws_accelerate = false
             config.fog_aws_fips = false

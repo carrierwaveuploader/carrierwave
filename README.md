@@ -52,6 +52,10 @@ at boot. Check this table when upgrading Rails.
 Only the latest release gets fixes; older lines are listed so you can tell
 whether your combination was ever supported.
 
+## Upgrading from 4.0.0.rc
+
+If you used `#direct_upload`: the URLs 4.0.0.rc handed out stay usable until they expire, and a file put through one is not checked as a direct upload now is. After upgrading, wait until the longest of them has expired, which is `fog_authenticated_url_expiration` or the `expires_in:` you passed, then delete what the cache directory holds from before the upgrade.
+
 ## Upgrading from 2.x or earlier
 
 CarrierWave 3.0 comes with a change in the way of handling the file extension on conversion. This results in following issues if you use `process convert: :format` to change the file format:
@@ -694,7 +698,12 @@ class UploadsController < ApplicationController
     upload = User.new.avatar.direct_upload(filename: params[:filename])
     render json: upload.to_h
     # => { url: "https://mybucket.s3.amazonaws.com/uploads/tmp/1758…-4829/cat.jpg?X-Amz-…",
-    #      method: "PUT", headers: {}, cache_name: "1758…-4829/cat.jpg" }
+    #      method: "PUT",
+    #      headers: { "Content-Type" => "application/x-carrierwave-direct-upload",
+    #                 "Content-Disposition" => "attachment",
+    #                 "If-None-Match" => "*" },
+    #      cache_name: "1758…-4829/cat.jpg" }
+    # => { error: "You are not allowed to upload txt files, allowed types: jpg" }
   end
 end
 ```
@@ -705,6 +714,8 @@ redisplays. In the browser:
 
 ```js
 const upload = await (await fetch(`/uploads?filename=${encodeURIComponent(file.name)}`)).json();
+if (upload.error) return showError(upload.error);
+
 await fetch(upload.url, { method: upload.method, headers: upload.headers, body: file });
 document.querySelector('#user_avatar_cache').value = upload.cache_name;
 // then submit the form as usual
@@ -720,15 +731,39 @@ set to `:fog` and `cache_storage` is left alone. A few more things to know:
 
 * the filename is sanitized before it is signed into the URL, so the name the
   file is stored under is the one in `cache_name`, not the one you passed;
-* the upload stays possible for `fog_authenticated_url_expiration` seconds, which
-  `expires_in:` overrides;
+* the upload stays possible for `direct_upload_expiration` seconds, 600 unless you
+  configure it otherwise. The URL only creates the file: once it is there, the URL
+  cannot put other bytes in its place, and the copy stored has to have the size and
+  the first 64 KB of what was checked, so a file which changed in between is refused. This
+  takes AWS with Signature Version 4 or Google, as no other URL signs the condition,
+  and `#direct_upload` raises `NotImplementedError` otherwise. A service compatible
+  with S3 has to honor `If-None-Match` on a PUT as well;
+* for the same reason the file stays in the cache once it is stored or removed, as
+  the URL could create it again were it gone. `clean_cached_files!` leaves a file
+  younger than `direct_upload_expiration` in a cache on the cloud service, and a
+  lifecycle rule on the cache directory has to leave it for that long as well;
 * the size cannot be limited by the URL. Check it in the client and again with
   `size_range` when the file comes back, and let `clean_cached_files!` or a
   lifecycle rule on the cache directory collect what was uploaded and never used;
-* pass `content_type:` to fix the type the client has to send. It is signed into
-  the URL and returned in `headers`, so the client has to send exactly that;
-* uploaders which process what they store, or have versions, refuse to hand out
-  an upload: neither can be done to a file the application never sees.
+* the client has to send the headers exactly as they are returned. The content type
+  is signed into the URL, so the service refuses an upload which sends another one;
+  Google Cloud Storage does not sign `Content-Disposition`, so leaving that out goes
+  unnoticed there;
+* a name the uploader would refuse to store comes back as an `error` rather than a
+  URL, so the client can say so before anything is uploaded. An uploader which
+  processes what it stores, has versions or checks the dimensions with `width_range` or
+  `height_range` raises instead, as each needs the whole file, which the application
+  never has: nothing the client does can make that work, so it is the application's
+  to fix. Check the dimensions of the stored file instead, in a background job for
+  example;
+* the file is stored under a content type of CarrierWave's own until it is taken
+  up, which no browser renders, and is served as an attachment. Nothing has read
+  the bytes until then, so keep the cache directory out of public reach, whatever
+  the bucket does with the rest;
+* the checks made when the file is taken up are those which need no more than its
+  name and first 64 KB: the extension and content type lists and `size_range`. A
+  check of your own which reads the whole file, such as a virus scan, is not covered
+  by the comparison of the stored copy, so make it on the stored file as well.
 
 Your storage service has to allow the upload to be made from the browser, which
 for S3 means a CORS rule allowing `PUT` from your origin.

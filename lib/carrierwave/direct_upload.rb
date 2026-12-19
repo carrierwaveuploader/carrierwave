@@ -4,16 +4,19 @@ module CarrierWave
   # CarrierWave::Uploader::DirectUpload#direct_upload.
   #
   class DirectUpload
-    attr_reader :url, :method, :headers, :cache_name
+    attr_reader :url, :method, :headers, :cache_name, :error
 
-    def initialize(url:, cache_name:, headers: {}, method: 'PUT')
+    def initialize(url: nil, cache_name: nil, headers: {}, method: 'PUT', error: nil)
       @url = url
       @cache_name = cache_name
       @headers = headers
       @method = method
+      @error = error
     end
 
     def to_h
+      return { error: error } if error
+
       { url: url, method: method, headers: headers, cache_name: cache_name }
     end
   end # DirectUpload

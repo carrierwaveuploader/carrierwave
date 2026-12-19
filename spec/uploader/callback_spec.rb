@@ -9,6 +9,7 @@ describe CarrierWave::Uploader do
         :check_content_type_allowlist!,
         :check_content_type_denylist!,
         :check_size!,
+        :refuse_dimension_check_of_direct_upload!,
         :check_dimensions!
       ]
     end

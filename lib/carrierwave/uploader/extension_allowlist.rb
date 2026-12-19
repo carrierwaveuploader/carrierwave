@@ -5,6 +5,7 @@ module CarrierWave
 
       included do
         before :stage, :check_extension_allowlist!
+        before :direct_upload, :check_extension_allowlist!
       end
 
       ##

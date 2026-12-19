@@ -377,10 +377,10 @@ module CarrierWave
       end
 
       # Versions are created from a file the application has, which a direct upload never gives it
-      def refuse_direct_upload_of_versions!(filename)
+      def refuse_direct_upload_of_versions!(file)
         return if versions.empty?
 
-        raise "#{filename.inspect} can't be uploaded directly, as nothing would create the versions #{versions.keys.join(', ')}"
+        raise "#{file.filename.inspect} can't be uploaded directly, as nothing would create the versions #{versions.keys.join(', ')}"
       end
 
       # Versions are created only through the cache, which an adopted file never goes through

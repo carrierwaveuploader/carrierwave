@@ -249,6 +249,218 @@ shared_examples "Fog storage" do |fog_credentials|
         expect(@storage.materialize_cache!(cached_file).content_type).to eq('image/jpeg')
       end
 
+      it "goes by what the bytes say for a file a client uploaded itself" do
+        @directory.files.create(:key => 'uploads/lying.png', :body => '<html>x</html>',
+                                :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+
+        file = CarrierWave::Storage::Fog::File.new(@uploader, @storage, 'uploads/lying.png')
+
+        expect(file.content_type).to eq('text/html')
+      end
+
+      it "keeps saying so when such a file's bytes identify nothing" do
+        @directory.files.create(:key => 'uploads/plain.bin', :body => 'just words',
+                                :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+
+        file = CarrierWave::Storage::Fog::File.new(@uploader, @storage, 'uploads/plain.bin')
+
+        expect(file.content_type).to eq(CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+      end
+
+      it "takes the service's word for a file CarrierWave put there, without reading it" do
+        @directory.files.create(:key => 'uploads/ours.png', :body => '<html>x</html>',
+                                :content_type => 'image/png')
+
+        file = CarrierWave::Storage::Fog::File.new(@uploader, @storage, 'uploads/ours.png')
+
+        expect(file.send(:directory).files).not_to receive(:get)
+        expect(file.content_type).to eq('image/png')
+      end
+
+      context "for a file a client uploaded itself, when it is taken up" do
+        let(:png) { "\x89PNG\r\n\x1a\n".b + ("\0" * 100_000) }
+
+        before do
+          @directory.files.create(:key => 'uploads/tmp/direct.png', :body => png,
+                                  :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE,
+                                  :content_disposition => 'attachment')
+          @cached = CarrierWave::Storage::Fog::File.new(@uploader, @storage, 'uploads/tmp/direct.png')
+        end
+
+        it "asks the copy to replace the type and disposition it was uploaded with" do
+          options = @cached.send(:copy_options)
+
+          case @provider
+          when 'AWS'
+            expect(options).to include('Content-Type' => 'image/png', 'x-amz-metadata-directive' => 'REPLACE')
+          when 'Google'
+            if @cached.send(:google_json?)
+              expect(options).to include(content_type: 'image/png')
+            else
+              expect(options).to include('Content-Type' => 'image/png', 'x-goog-metadata-directive' => 'REPLACE')
+            end
+          end
+        end
+
+        it "takes the type its name says when that is a kind of what its bytes say, as a file uploaded through the application does" do
+          @directory.files.create(:key => 'uploads/tmp/direct.svg',
+                                  :body => '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>',
+                                  :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+          svg = CarrierWave::Storage::Fog::File.new(@uploader, @storage, 'uploads/tmp/direct.svg')
+
+          expect(svg.content_type).to eq('image/svg+xml')
+        end
+
+        it "is left in the cache once stored, as its url would create it again" do
+          @directory.files.create(:key => 'uploads/tmp/1369894322-345-1234-2256/direct.png', :body => png,
+                                  :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+
+          uploader = @uploader_class.new
+          uploader.retrieve_from_cache!('1369894322-345-1234-2256/direct.png')
+          uploader.store!
+
+          expect(@directory.files.get('uploads/direct.png').body).to eq(png)
+          expect(@directory.files.head('uploads/tmp/1369894322-345-1234-2256/direct.png')).not_to be_nil
+        end
+
+        it "is left in the cache once removed, as its url would create it again" do
+          @directory.files.create(:key => 'uploads/tmp/1369894322-345-1234-2257/direct.png', :body => png,
+                                  :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+
+          uploader = @uploader_class.new
+          uploader.retrieve_from_cache!('1369894322-345-1234-2257/direct.png')
+          uploader.remove!
+
+          expect(@directory.files.head('uploads/tmp/1369894322-345-1234-2257/direct.png')).not_to be_nil
+        end
+
+        it "is refused by an uploader which checks the dimensions, as that needs the whole image" do
+          @directory.files.create(:key => 'uploads/tmp/1369894322-345-1234-2259/direct.jpg', :body => File.binread(file_path('landscape.jpg')),
+                                  :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+          uploader = Class.new(@uploader_class) { include CarrierWave::MiniMagick }.new
+          allow(uploader).to receive(:height_range).and_return(1..4000)
+
+          expect { uploader.retrieve_from_cache!('1369894322-345-1234-2259/direct.jpg') }
+            .to raise_error(CarrierWave::IntegrityError)
+          expect(uploader).to be_blank
+        end
+
+        it "refuses to store other bytes put at its key after it was checked" do
+          key = 'uploads/tmp/1369894322-345-1234-2258/direct.png'
+          @directory.files.create(:key => key, :body => png,
+                                  :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+          uploader = @uploader_class.new
+          allow(uploader).to receive(:content_type_allowlist).and_return(%w[image/png])
+          uploader.retrieve_from_cache!('1369894322-345-1234-2258/direct.png')
+
+          # the key freed and created again through the url, before the copy
+          @directory.files.create(:key => key, :body => '<html><script>alert(1)</script></html>',
+                                  :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+
+          expect { uploader.store! }.to raise_error(CarrierWave::IntegrityError)
+          expect(@directory.files.head('uploads/direct.png')).to be_nil
+        end
+
+        context "in a mount" do
+          let(:cache_name) { '1369894322-345-1234-2260/direct.png' }
+          let(:model) do
+            model_class = Class.new { extend CarrierWave::Mount }
+            model_class.mount_uploader(:image, @uploader_class)
+            model_class.new
+          end
+
+          before do
+            @directory.files.create(:key => "uploads/tmp/#{cache_name}", :body => png,
+                                    :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+          end
+
+          it "leaves it in the cache when the same form asks for the file to be removed" do
+            model.image_cache = cache_name
+            model.remove_image!
+            model.remove_previously_stored_image
+
+            expect(@directory.files.head("uploads/tmp/#{cache_name}")).not_to be_nil
+          end
+
+          it "leaves it in the cache when the same form gives another file" do
+            model.image_cache = cache_name
+            model.image = File.open(file_path('test.jpg'))
+            model.store_image!
+            model.remove_previously_stored_image
+
+            expect(@directory.files.head("uploads/tmp/#{cache_name}")).not_to be_nil
+          end
+
+          it "is refused as a file is by a field which checks the dimensions" do
+            jpeg_cache_name = '1369894322-345-1234-2261/direct.jpg'
+            @directory.files.create(:key => "uploads/tmp/#{jpeg_cache_name}", :body => File.binread(file_path('landscape.jpg')),
+                                    :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+            uploader_class = Class.new(@uploader_class) do
+              include CarrierWave::MiniMagick
+              def height_range
+                1..4000
+              end
+            end
+            model_class = Class.new { extend CarrierWave::Mount }
+            model_class.mount_uploader(:image, uploader_class)
+            model = model_class.new
+
+            expect { model.image_cache = jpeg_cache_name }.not_to raise_error
+            expect(model.image).to be_blank
+            expect(model.image_integrity_errors).to contain_exactly(an_instance_of(CarrierWave::IntegrityError))
+          end
+        end
+
+        it "stores it when the bytes are the ones checked" do
+          @directory.files.create(:key => 'uploads/tmp/1369894322-345-1234-2259/direct.png', :body => png,
+                                  :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+          uploader = @uploader_class.new
+          allow(uploader).to receive(:content_type_allowlist).and_return(%w[image/png])
+          uploader.retrieve_from_cache!('1369894322-345-1234-2259/direct.png')
+
+          expect { uploader.store! }.not_to raise_error
+          expect(@directory.files.get('uploads/direct.png').body).to eq(png)
+        end
+
+        it "checks an empty one as any other" do
+          @directory.files.create(:key => 'uploads/tmp/1369894322-345-1234-2255/zero.png', :body => '',
+                                  :content_type => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+          allow(@uploader).to receive(:content_type_allowlist).and_return(%w[image/png])
+          allow(@uploader).to receive(:cache_path).and_call_original
+
+          expect {
+            @uploader.retrieve_from_cache!('1369894322-345-1234-2255/zero.png')
+          }.to raise_error(CarrierWave::IntegrityError)
+        end
+
+        # The services' doubles neither serve a range nor replace metadata the way the
+        # services do, so these are for the services themselves
+        unless Fog.mocking?
+          it "reads no more of it than identifying the type takes" do
+            received = 0
+            # Once: a file which fetched its body again would come back here for it
+            expect(@cached.send(:directory).files).to receive(:get).once.and_wrap_original do |original, key, options, &block|
+              original.call(key, options) do |chunk, *rest|
+                received += chunk.bytesize
+                block.call(chunk, *rest)
+              end
+            end
+
+            expect(@cached.content_type).to eq('image/png')
+            expect(received).to eq(64 * 1024)
+          end
+
+          it "stores it under the type its bytes say, and no longer as an attachment" do
+            stored = CarrierWave::Storage::Fog::File.new(@uploader, @storage, 'uploads/direct.png')
+            stored.store(@cached)
+
+            fetched = @directory.files.get('uploads/direct.png')
+            expect(fetched.content_type).to eq('image/png')
+            expect(fetched.content_disposition).to be_nil
+          end
+        end
+      end
+
       it "should remove the locally staged file" do
         staged_path = cached_file.path
         @storage.materialize_cache!(cached_file)
@@ -396,6 +608,31 @@ shared_examples "Fog storage" do |fog_credentials|
         expect(URI.parse(upload.url).path).to end_with("/uploads/tmp/#{upload.cache_name}")
       end
 
+      it "has the file land saying that nothing has read it" do
+        upload = @uploader.direct_upload(filename: 'test.jpg')
+
+        expect(upload.headers['Content-Type']).to eq(CarrierWave::Uploader::DirectUpload::CONTENT_TYPE)
+        expect(upload.headers['Content-Disposition']).to eq('attachment')
+      end
+
+      it "makes the url good for creating the file only" do
+        upload = @uploader.direct_upload(filename: 'test.jpg')
+
+        create_only = @provider == 'AWS' ? { 'If-None-Match' => '*' } : { 'x-goog-if-generation-match' => '0' }
+        expect(upload.headers).to include(create_only)
+      end
+
+      unless Fog.mocking?
+        it "keeps the url from putting other bytes in place of the file once it is there" do
+          upload = @uploader.direct_upload(filename: 'test.jpg')
+          put = ->(body) { Excon.put(upload.url, body: body, headers: upload.headers, omit_default_port: true).status }
+
+          expect(put.call('first')).to eq(200)
+          expect(put.call('second')).to eq(412)
+          expect(@directory.files.get("uploads/tmp/#{upload.cache_name}").body).to eq('first')
+        end
+      end
+
       it "takes the file uploaded to that url as a cached one" do
         upload = @uploader.direct_upload(filename: 'test.jpg')
         key = URI.parse(upload.url).path.delete_prefix('/').sub("#{CARRIERWAVE_DIRECTORY}/", '')
@@ -407,12 +644,66 @@ shared_examples "Fog storage" do |fog_credentials|
       end
     end
 
+    describe '#direct_upload' do
+      it "signs the headers the client is given, as the client has to send them all" do
+        signed = nil
+        allow(@storage.connection).to receive(:put_object_url) do |_directory, _path, _expires, headers|
+          signed = headers.dup
+          headers['Date'] = 'now' # fog writes into the hash it signs
+          'https://example.com/signed'
+        end
+
+        upload = @storage.direct_upload('uploads/tmp/test.jpg', cache_name: 'test.jpg')
+
+        expect(upload.headers).to eq(signed)
+        expect(upload.url).to eq('https://example.com/signed')
+        expect(upload.cache_name).to eq('test.jpg')
+      end
+
+      it "lets the upload stay possible for direct_upload_expiration" do
+        allow(@uploader).to receive(:direct_upload_expiration).and_return(60)
+        expect(@storage.connection).to receive(:put_object_url)
+          .with(anything, anything, be_within(5).of(Time.now + 60), anything).and_return('https://example.com/signed')
+
+        @storage.direct_upload('uploads/tmp/test.jpg', cache_name: 'test.jpg')
+      end
+
+      it "refuses a service whose url could replace the file" do
+        allow(@uploader).to receive(:fog_credentials).and_return(fog_credentials.merge(provider: 'Rackspace'))
+
+        expect {
+          @storage.direct_upload('uploads/tmp/test.jpg', cache_name: 'test.jpg')
+        }.to raise_error(NotImplementedError, /Signature Version 4 or Google/)
+      end
+
+      if fog_credentials[:provider] == 'AWS'
+        it "refuses Signature Version 2, which does not sign the condition" do
+          allow(@storage).to receive(:connection).and_return(::Fog::Storage.new(fog_credentials.merge(aws_signature_version: 2)))
+
+          expect {
+            @storage.direct_upload('uploads/tmp/test.jpg', cache_name: 'test.jpg')
+          }.to raise_error(NotImplementedError, /Signature Version 4 or Google/)
+        end
+
+        it "refuses Signature Version 2 when fog takes it from Fog.credentials" do
+          allow(Fog).to receive(:credentials).and_return(aws_signature_version: 2)
+          allow(@storage).to receive(:connection).and_return(::Fog::Storage.new(fog_credentials))
+
+          expect {
+            @storage.direct_upload('uploads/tmp/test.jpg', cache_name: 'test.jpg')
+          }.to raise_error(NotImplementedError, /Signature Version 4 or Google/)
+        end
+      end
+    end
+
     describe '#clean_cache!' do
       let(:today) { Time.now.round }
       let(:five_days_ago) { today.ago(5.days) }
       let(:three_days_ago) { today.ago(3.days) }
       let(:yesterday) { today.yesterday }
       before do
+        # Most of these clean everything up to now, which a direct upload's url would otherwise keep
+        allow_any_instance_of(@uploader_class).to receive(:direct_upload_expiration).and_return(0)
         # We can't use simple time freezing because of AWS request time check
         [five_days_ago, three_days_ago, yesterday, (today - 1.minute)].each do |created_date|
           key = nil
@@ -428,6 +719,14 @@ shared_examples "Fog storage" do |fog_credentials|
           @uploader_class.clean_cached_files!(0)
         end
         expect(@directory.files.all(:prefix => 'uploads/tmp').size).to eq(0)
+      end
+
+      it "leaves a file for as long as a direct upload's url could create it again" do
+        allow_any_instance_of(@uploader_class).to receive(:direct_upload_expiration).and_return(2.days)
+        Timecop.freeze(today) do
+          @uploader_class.clean_cached_files!(0)
+        end
+        expect(@directory.files.all(:prefix => 'uploads/tmp').size).to eq(2)
       end
 
       it "should clear all files older than, by default, 24 hours in the default cache directory" do
@@ -880,6 +1179,19 @@ shared_examples "Fog storage" do |fog_credentials|
         end
       end
 
+      # What a copy is told so that it takes the metadata it is given
+      def replace_metadata
+        case @provider
+        when 'AWS' then { 'x-amz-metadata-directive' => 'REPLACE' }
+        when 'Google' then @fog_file.send(:google_json?) ? {} : { 'x-goog-metadata-directive' => 'REPLACE' }
+        else {}
+        end
+      end
+
+      def google_content_type
+        @fog_file.send(:google_json?) ? { content_type: @fog_file.content_type } : { 'Content-Type' => @fog_file.content_type }
+      end
+
       describe '#copy_options' do
         let(:fog_attributes) { { 'x-amz-server-side-encryption' => 'AES256' } }
 
@@ -894,11 +1206,11 @@ shared_examples "Fog storage" do |fog_credentials|
           when 'AWS'
             expect(@storage.connection).to receive(:copy_object)
               .with(anything, anything, anything, anything,
-                    { "Content-Type"=>@fog_file.content_type, "x-amz-acl"=>"public-read", 'x-amz-server-side-encryption' => 'AES256' }).and_call_original
+                    { "Content-Type"=>@fog_file.content_type, "x-amz-acl"=>"public-read", **replace_metadata, 'x-amz-server-side-encryption' => 'AES256' }).and_call_original
           when 'Google'
             expect(@storage.connection).to receive(:copy_object)
               .with(anything, anything, anything, anything,
-                    { content_type: @fog_file.content_type, destination_predefined_acl: "publicRead" }).and_call_original
+                    { destination_predefined_acl: "publicRead", **google_content_type, **replace_metadata }).and_call_original
           else
             expect(@storage.connection).to receive(:copy_object)
               .with(anything, anything, anything, anything, { "Content-Type"=>@fog_file.content_type }).and_call_original
@@ -909,15 +1221,15 @@ shared_examples "Fog storage" do |fog_credentials|
       end
 
       describe '#acl_header' do
-        it 'includes acl_header when necessary' do
+        it 'includes the acl when necessary' do
           case @provider
           when 'AWS'
             expect(@storage.connection).to receive(:copy_object)
-              .with(anything, anything, anything, anything, { "Content-Type"=>@fog_file.content_type, "x-amz-acl"=>"public-read" }).and_call_original
+              .with(anything, anything, anything, anything, { "Content-Type"=>@fog_file.content_type, "x-amz-acl"=>"public-read", **replace_metadata }).and_call_original
           when 'Google'
             expect(@storage.connection).to receive(:copy_object)
               .with(anything, anything, anything, anything,
-                    { content_type: @fog_file.content_type, destination_predefined_acl: "publicRead" }).and_call_original
+                    { destination_predefined_acl: "publicRead", **google_content_type, **replace_metadata }).and_call_original
           else
             expect(@storage.connection).to receive(:copy_object)
               .with(anything, anything, anything, anything, { "Content-Type"=>@fog_file.content_type }).and_call_original

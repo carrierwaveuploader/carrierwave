@@ -36,8 +36,12 @@ module CarrierWave
         file
       end
 
-      def direct_upload_url(path, expires_in:, headers: {})
-        raise NotImplementedError, "Need to implement #direct_upload_url if you want to use #{self.class.name} for direct uploads."
+      # Returns a CarrierWave::DirectUpload for a client to put a file at path itself. A storage
+      # offering it also has to keep that URL from replacing the file, identify a file carrying
+      # CarrierWave::Uploader::DirectUpload::CONTENT_TYPE from its bytes, and store it under the
+      # identified type instead.
+      def direct_upload(path, cache_name:)
+        raise NotImplementedError, "Need to implement #direct_upload if you want to use #{self.class.name} for direct uploads."
       end
 
       def delete_dir!(path)

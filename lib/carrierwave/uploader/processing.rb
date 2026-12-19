@@ -122,10 +122,10 @@ module CarrierWave
     private
 
       # Processing needs the file, which a direct upload never hands to the application
-      def refuse_direct_upload_of_processed!(filename)
+      def refuse_direct_upload_of_processed!(file)
         return if !enable_processing || self.class.processors.empty?
 
-        raise "#{filename.inspect} can't be uploaded directly, as the processing of #{self.class} would be skipped"
+        raise "#{file.filename.inspect} can't be uploaded directly, as the processing of #{self.class} would be skipped"
       end
 
       def forcing_extension(filename)

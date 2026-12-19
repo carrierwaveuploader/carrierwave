@@ -5,8 +5,12 @@ describe CarrierWave::Uploader do
   let(:uploader) { uploader_class.new }
   let(:cache_storage) { double('a cache storage') }
 
+  def signed(cache_name)
+    CarrierWave::DirectUpload.new(url: 'https://example.com/signed', headers: { 'X-Signed' => 'yes' }, cache_name: cache_name)
+  end
+
   before do
-    allow(cache_storage).to receive(:direct_upload_url).and_return('https://example.com/signed')
+    allow(cache_storage).to receive(:direct_upload) { |_path, cache_name:, **| signed(cache_name) }
     allow(uploader).to receive(:cache_storage).and_return(cache_storage)
   end
 
@@ -16,15 +20,15 @@ describe CarrierWave::Uploader do
 
       expect(upload.url).to eq('https://example.com/signed')
       expect(upload.method).to eq('PUT')
-      expect(upload.headers).to eq({})
+      expect(upload.headers).to eq({ 'X-Signed' => 'yes' })
       expect(upload.cache_name).to match(%r{\A[\d]+\-[\d]+\-[\d]+\-[\d]{4}/bork\.txt\z})
       expect(upload.to_h.keys).to eq([:url, :method, :headers, :cache_name])
     end
 
     it "has the file uploaded to where the cache expects it" do
-      expect(cache_storage).to receive(:direct_upload_url) do |path, **|
+      expect(cache_storage).to receive(:direct_upload) do |path, cache_name:, **|
         expect(path).to eq(uploader.send(:cache_path))
-        'https://example.com/signed'
+        signed(cache_name)
       end
 
       upload = uploader.direct_upload(filename: 'bork.txt')
@@ -50,37 +54,20 @@ describe CarrierWave::Uploader do
       expect(names.first).not_to eq(names.last)
     end
 
-    it "lets the upload stay possible for fog_authenticated_url_expiration by default" do
-      uploader_class.fog_authenticated_url_expiration = 60
-      expect(cache_storage).to receive(:direct_upload_url).with(anything, hash_including(expires_in: 60))
+    context "when the uploader says which extensions it takes" do
+      before { uploader_class.class_eval { def extension_allowlist; %w[jpg]; end } }
 
-      uploader.direct_upload(filename: 'bork.txt')
-    end
+      it "refuses a filename it wouldn't store, before the client uploads anything" do
+        upload = uploader.direct_upload(filename: 'bork.txt')
 
-    it "takes how long the upload stays possible" do
-      expect(cache_storage).to receive(:direct_upload_url).with(anything, hash_including(expires_in: 10))
-
-      uploader.direct_upload(filename: 'bork.txt', expires_in: 10)
-    end
-
-    it "fixes the content type the client has to send, when given one" do
-      expect(cache_storage).to receive(:direct_upload_url)
-        .with(anything, hash_including(headers: { 'Content-Type' => 'text/plain' }))
-
-      upload = uploader.direct_upload(filename: 'bork.txt', content_type: 'text/plain')
-
-      expect(upload.headers).to eq({ 'Content-Type' => 'text/plain' })
-    end
-
-    it "keeps what the storage adds to the headers out of the ones the client is given" do
-      allow(cache_storage).to receive(:direct_upload_url) do |_path, headers:, **|
-        headers['host'] = 'example.com'
-        'https://example.com/signed'
+        expect(upload.error).to include('txt')
+        expect(upload.url).to be_nil
+        expect(upload.to_h).to eq({ error: upload.error })
       end
 
-      upload = uploader.direct_upload(filename: 'bork.txt', content_type: 'text/plain')
-
-      expect(upload.headers).to eq({ 'Content-Type' => 'text/plain' })
+      it "goes ahead with one it would" do
+        expect(uploader.direct_upload(filename: 'bork.jpg').cache_name).to end_with('/bork.jpg')
+      end
     end
 
     context "when the uploader has versions" do
@@ -102,6 +89,20 @@ describe CarrierWave::Uploader do
         uploader_class.enable_processing = false
 
         expect(uploader.direct_upload(filename: 'bork.txt').cache_name).to end_with('/bork.txt')
+      end
+    end
+
+    context "when the uploader checks the dimensions" do
+      before do
+        uploader_class.class_eval do
+          def width_range
+            1..4000
+          end
+        end
+      end
+
+      it "refuses, as the check needs the whole image" do
+        expect { uploader.direct_upload(filename: 'bork.jpg') }.to raise_error(RuntimeError, /dimensions/)
       end
     end
 

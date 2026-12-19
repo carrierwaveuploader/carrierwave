@@ -137,7 +137,11 @@ describe CarrierWave::Uploader do
     end
 
     context "when the file is empty" do
-      before { uploader.retrieve_from_cache!(path) }
+      before do
+        FileUtils.mkdir_p(File.dirname(public_path("uploads/tmp/#{path}")))
+        FileUtils.touch(public_path("uploads/tmp/#{path}"))
+        uploader.retrieve_from_cache!(path)
+      end
 
       it { is_expected.to eq('application/octet-stream') }
     end

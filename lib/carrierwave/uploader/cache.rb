@@ -230,8 +230,9 @@ module CarrierWave
       ##
       # Takes the given file on as this uploader's own, be it one being uploaded or one
       # already in the cache, whose name the application was handed back. What a file
-      # holds is whatever put it there, so this is where it is checked; an empty one is
-      # a cache entry which is gone, and holds nothing to check.
+      # holds is whatever put it there, so this is where it is checked. A cache entry
+      # which is not there is taken as no file, even should one appear there later, as
+      # nothing checked it.
       #
       # === Parameters
       #
@@ -239,7 +240,7 @@ module CarrierWave
       #
       def stage(file)
         @staged = true
-        return @file = file if file.empty?
+        return @file = nil unless file.exists?
 
         with_callbacks(:stage, file) { @file = file }
       end

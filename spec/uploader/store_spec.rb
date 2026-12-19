@@ -236,6 +236,7 @@ describe CarrierWave::Uploader do
     before do
       @cached_file = double('a cached file')
       allow(@cached_file).to receive(:delete)
+      allow(@cached_file).to receive(:exists?).and_return(true)
       allow(@cached_file).to receive(:empty?).and_return(false)
 
       @stored_file = double('a stored file')

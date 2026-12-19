@@ -6,7 +6,9 @@ module CarrierWave
       extend ActiveSupport::Concern
 
       included do
+        before :stage, :refuse_dimension_check_of_direct_upload!
         before :stage, :check_dimensions!
+        before :direct_upload, :refuse_direct_upload_of_dimension_check!
       end
 
       ##
@@ -63,6 +65,22 @@ module CarrierWave
             raise CarrierWave::IntegrityError, I18n.translate(:"errors.messages.max_height_error", :max_height => ActiveSupport::NumberHelper.number_to_delimited(height_range.end))
           end
         end
+      end
+
+      # The dimensions are read from the whole image, which a direct upload never hands to the application
+      def refuse_direct_upload_of_dimension_check!(file)
+        return unless width_range || height_range
+
+        raise "#{file.filename.inspect} can't be uploaded directly, as #{self.class} checks the dimensions, which needs the whole image"
+      end
+
+      # A cache name is not tied to the uploader which handed it out, so a client can bring
+      # a direct upload from any uploader offering one, which makes it a file to refuse
+      def refuse_dimension_check_of_direct_upload!(new_file)
+        return unless width_range || height_range
+        return unless new_file.try(:direct_upload?)
+
+        raise CarrierWave::IntegrityError
       end
 
     end # Dimension

@@ -313,6 +313,13 @@ describe CarrierWave::Mount do
         expect(@instance.image.current_path).to eq(public_path('uploads/tmp/1369894322-123-0123-1234/test.jpg'))
       end
 
+      it "records no file for a cache name whose file is gone" do
+        @instance.image_cache = '1369894322-123-0123-1234/gone.jpg'
+
+        expect(@instance).to receive(:write_uploader).with(:image, nil)
+        @instance.write_image_identifier
+      end
+
       it "should not write over a previously assigned file" do
         @instance.image = stub_file('test.jpg')
         @instance.image_cache = '1369894322-123-0123-1234/monkey.jpg'

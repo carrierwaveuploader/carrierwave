@@ -176,17 +176,32 @@ module CarrierWave
       end
 
       ##
-      # Returns a URL a client can PUT the file to, to cache it without the bytes
-      # passing through the application.
+      # Returns what a client needs to PUT the file into the cache itself, without the
+      # bytes passing through the application.
       #
-      def direct_upload_url(path, expires_in:, headers: {})
-        connection.put_object_url(uploader.fog_directory, path, ::Fog::Time.now.since(expires_in), headers)
+      def direct_upload(path, cache_name:)
+        # Nothing sees what the client sends, so the file says as much until it has been
+        # read: a type of its own, which no browser renders, and which tells the uploader
+        # taking the file up that what it holds has not been looked at. It is served as an
+        # attachment as well, should it be fetched before then.
+        headers = {
+          'Content-Type' => CarrierWave::Uploader::DirectUpload::CONTENT_TYPE,
+          'Content-Disposition' => 'attachment'
+        }.merge(no_overwrite_header)
+        expires_at = ::Fog::Time.now.since(uploader.direct_upload_expiration)
+        # fog writes into the hash it signs
+        url = connection.put_object_url(uploader.fog_directory, path, expires_at, headers.dup)
+
+        CarrierWave::DirectUpload.new(url: url, headers: headers, cache_name: cache_name)
       end
 
       def clean_cache!(seconds)
         local_storage.clean_cache!(seconds)
         directory = connection.directories.new(fog_public_attrs.merge(:key => uploader.fog_directory))
         prefix = "#{uploader.cache_dir.to_s.chomp('/')}/"
+        # A direct upload deleted while its url is good could be created again through it,
+        # and a listing does not say which files are direct uploads
+        seconds = [seconds, uploader.direct_upload_expiration].max
         directory.files.all(:prefix => prefix).each do |file|
           # the prefix is checked again, as some providers may not honor it when listing
           next unless file.key.start_with?(prefix)
@@ -210,9 +225,12 @@ module CarrierWave
 
       class File
         DEFAULT_S3_REGION = 'us-east-1'.freeze
+        # The furthest into a file a magic lookup can ask to see
+        MAGIC_SAMPLE_SIZE = 64 * 1024
 
         include CarrierWave::Utilities::Uri
         include CarrierWave::Utilities::FileName
+        include CarrierWave::Utilities::ContentType
 
         ##
         # Current local path to file
@@ -278,7 +296,29 @@ module CarrierWave
         # [String] value of content-type
         #
         def content_type
-          @content_type || file.try(:content_type)
+          @content_type || (identified_content_type if direct_upload?) || file.try(:content_type)
+        end
+
+        ##
+        # Whether the file is one a client put here itself, which nothing has read.
+        #
+        def direct_upload?
+          file.try(:content_type) == CarrierWave::Uploader::DirectUpload::CONTENT_TYPE
+        end
+
+        ##
+        # What the file is, identified as CarrierWave::SanitizedFile does, from the start
+        # of it rather than fetched whole.
+        #
+        # === Returns
+        #
+        # [String] the content type identified, if the bytes identify one
+        #
+        def identified_content_type
+          return @identified_content_type if defined?(@identified_content_type)
+
+          @sample = read_prefix(MAGIC_SAMPLE_SIZE).to_s
+          @identified_content_type = identify_content_type(StringIO.new(@sample), path) unless @sample.empty?
         end
 
         ##
@@ -300,6 +340,10 @@ module CarrierWave
         # [Boolean] true for success or raises error
         #
         def delete
+          # While its url is good, deleting a direct upload would let the url create it again,
+          # with bytes nothing has checked, so it stays until the cache is cleaned
+          return false if cached? && direct_upload?
+
           # avoid a get by just using local reference
           directory.files.new(:key => path).destroy.tap do |result|
             @file = nil if result
@@ -384,6 +428,7 @@ module CarrierWave
         def store(new_file)
           if new_file.is_a?(self.class)
             new_file.copy_to(path)
+            verify_copy_of!(new_file) if new_file.direct_upload?
           else
             fog_file = new_file.to_file
             @content_type ||= new_file.content_type
@@ -522,6 +567,14 @@ module CarrierWave
           end
         end
 
+      protected
+
+        # The start of the file which its type was identified from
+        def identified_sample
+          identified_content_type
+          @sample.to_s
+        end
+
       private
 
         ##
@@ -562,8 +615,26 @@ module CarrierWave
         def copy_options
           options = {}
           options.merge!(acl_header) if acl_header.present?
-          options[fog_provider == "Google" ? :content_type : 'Content-Type'] ||= content_type if content_type
+          options[google_json? ? :content_type : 'Content-Type'] ||= content_type if content_type
+          options.merge!(replace_metadata_header)
           options.merge(@uploader.fog_attributes)
+        end
+
+        # S3 and Google's XML API otherwise keep the source's metadata and ignore the given one
+        def replace_metadata_header
+          case fog_provider
+          when 'AWS'
+            { 'x-amz-metadata-directive' => 'REPLACE' }
+          when 'Google'
+            google_json? ? {} : { 'x-goog-metadata-directive' => 'REPLACE' }
+          else
+            {}
+          end
+        end
+
+        def google_json?
+          # Fog picks the XML API when given HMAC keys, and the JSON API otherwise
+          fog_provider == 'Google' && !connection.class.name.to_s.include?('XML')
         end
 
         def acl_header
@@ -593,6 +664,37 @@ module CarrierWave
           @uploader.fog_acl.nil? ? { :public => @uploader.fog_public } : {}
         end
 
+        def cached?
+          path.start_with?("#{@uploader.cache_dir.to_s.chomp('/')}/")
+        end
+
+        # A client holding a direct upload's url can put other bytes at its key once the key
+        # is free again, which a copy made after the check would take up. The copy has to
+        # read as what was checked: the same size, and the same start, which is all the
+        # type was identified from.
+        def verify_copy_of!(checked)
+          return if size == checked.size && read_prefix(MAGIC_SAMPLE_SIZE).to_s == checked.identified_sample
+
+          delete
+          raise CarrierWave::IntegrityError
+        end
+
+        def read_prefix(length)
+          # No file satisfies a range of an empty one
+          return if size.zero?
+
+          case fog_provider
+          when 'AWS', 'Google'
+            range = { 'Range' => "bytes=0-#{length - 1}" }
+            # Google's JSON API takes headers only inside its request options
+            options = google_json? ? { header: range } : range
+            sample = ''.b
+            # Google's XML File#body fetches the whole file again
+            directory.files.get(path, options) { |chunk, *| sample << chunk.b }
+            sample[0, length]
+          end
+        end
+
         def read_source_file
           source_file = to_file
           return unless source_file
@@ -611,6 +713,20 @@ module CarrierWave
       end
 
     private
+
+      # Lets a direct upload URL create the file but not replace it, on a service which
+      # signs the condition into the URL
+      def no_overwrite_header
+        case uploader.fog_credentials[:provider].to_s
+        when 'AWS'
+          # Signature Version 2 does not sign If-None-Match. The connection is asked, as
+          # fog also takes the version from Fog.credentials.
+          return { 'If-None-Match' => '*' } if connection.instance_variable_get(:@signature_version) == 4
+        when 'Google'
+          return { 'x-goog-if-generation-match' => '0' }
+        end
+        raise NotImplementedError, "Direct uploads need AWS with Signature Version 4 or Google, as no other URL can be kept from replacing the file."
+      end
 
       def upload_to_cache(new_file)
         f = CarrierWave::Storage::Fog::File.new(uploader, self, uploader.cache_path)

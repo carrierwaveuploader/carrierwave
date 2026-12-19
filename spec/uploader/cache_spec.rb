@@ -13,6 +13,11 @@ describe CarrierWave::Uploader do
 
   after { FileUtils.rm_rf(public_path) }
 
+  def put_in_cache(cache_name)
+    FileUtils.mkdir_p(File.dirname(public_path("uploads/tmp/#{cache_name}")))
+    FileUtils.cp(test_file_path, public_path("uploads/tmp/#{cache_name}"))
+  end
+
   describe '#cache_dir' do
     it "defaults to the config option" do
       expect(uploader.cache_dir).to eq('uploads/tmp')
@@ -244,7 +249,10 @@ describe CarrierWave::Uploader do
   end
 
   describe '#retrieve_from_cache!' do
-    before { uploader.retrieve_from_cache!("#{cache_id}/#{test_file_name}") }
+    before do
+      put_in_cache("#{cache_id}/#{test_file_name}")
+      uploader.retrieve_from_cache!("#{cache_id}/#{test_file_name}")
+    end
 
     it "caches a file" do
       expect(uploader.file).to be_an_instance_of(CarrierWave::SanitizedFile)
@@ -257,6 +265,7 @@ describe CarrierWave::Uploader do
     end
 
     it "overwrites a file that has already been cached" do
+      put_in_cache("#{cache_id}/bork.txt")
       uploader.retrieve_from_cache!("#{cache_id}/#{test_file_name}")
       uploader.retrieve_from_cache!("#{cache_id}/bork.txt")
 
@@ -371,6 +380,7 @@ describe CarrierWave::Uploader do
       end
 
       it "takes them as a cache name" do
+        put_in_cache("#{cache_id}-deadbeef/#{test_file_name}")
         uploader.retrieve_from_cache!("#{cache_id}-deadbeef/#{test_file_name}")
 
         expect(uploader.current_path).to eq(public_path("uploads/tmp/#{cache_id}-deadbeef/#{test_file_name}"))
@@ -421,7 +431,10 @@ describe CarrierWave::Uploader do
   end
 
   describe "a cache name without a filename" do
-    before { uploader.retrieve_from_cache!(cache_id) }
+    before do
+      put_in_cache(cache_id)
+      uploader.retrieve_from_cache!(cache_id)
+    end
 
     it "caches the file which is the cache entry itself" do
       expect(uploader.current_path).to eq(public_path("uploads/tmp/#{cache_id}"))
@@ -433,8 +446,6 @@ describe CarrierWave::Uploader do
 
     it "leaves the uploader to say what the file is stored as" do
       uploader_class.class_eval { def filename; 'bork.txt'; end }
-      FileUtils.mkdir_p(public_path('uploads/tmp'))
-      FileUtils.cp(test_file_path, public_path("uploads/tmp/#{cache_id}"))
 
       uploader.store!
 
@@ -473,6 +484,16 @@ describe CarrierWave::Uploader do
       expect { uploader.retrieve_from_cache!("#{cache_id}/gone.png") }.not_to raise_error
 
       expect(uploader).to be_blank
+    end
+
+    it "takes one which is gone as no file, even should it appear later" do
+      uploader.retrieve_from_cache!("#{cache_id}/gone.png")
+      FileUtils.cp(file_path('bork.txt'), public_path("uploads/tmp/#{cache_id}/gone.png"))
+      uploader.store!
+
+      expect(uploader).to be_blank
+      expect(uploader.identifier).to be_nil
+      expect(File).not_to exist(public_path('uploads/gone.png'))
     end
 
     it "leaves an uploader which says nothing about content alone" do

@@ -437,6 +437,12 @@ describe CarrierWave::Uploader do
     end
 
     describe '#retrieve_from_cache!' do
+      before do
+        %w[test.jpg thumb_test.jpg].each do |name|
+          CarrierWave::SanitizedFile.new(file_path('test.jpg')).copy_to(public_path("uploads/tmp/1369894322-345-1234-2255/#{name}"))
+        end
+      end
+
       it "should set the path to the tmp dir" do
         @uploader.retrieve_from_cache!('1369894322-345-1234-2255/test.jpg')
         expect(@uploader.current_path).to eq(public_path('uploads/tmp/1369894322-345-1234-2255/test.jpg'))
