@@ -222,6 +222,22 @@ module CarrierWave
       def full_original_filename
         forcing_extension(original_filename)
       end
+
+      # Extensions which name the encoding a web server sends the file with (gzip, br, zstd), not
+      # its type: it answers a request for x.html with x.html.gz, served as x.html
+      CONTENT_ENCODING_EXTENSIONS = %w[gz br zst].freeze
+
+      # The types the file is served as by its name: that its extension names, and for a
+      # precompressed file, that the name without the compression suffix names. A name without an
+      # extension is taken as application/octet-stream, as one with an extension Marcel does not
+      # know: a web server may send it without a type, leaving the browser to guess from the content
+      def content_types_by_extension
+        name = full_original_filename.to_s
+        stripped = File.basename(name, ".*")
+        types = [Marcel::MimeType.for(name: name)]
+        types << Marcel::MimeType.for(name: stripped) if CONTENT_ENCODING_EXTENSIONS.include?(File.extname(name).delete_prefix(".").downcase) && !File.extname(stripped).empty?
+        types
+      end
     end # Cache
   end # Uploader
 end # CarrierWave

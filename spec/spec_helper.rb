@@ -163,6 +163,12 @@ RSpec.configure do |config|
   config.verbose_retry = true
   config.display_try_failure_messages = true
   config.raise_errors_for_deprecations!
+  # Many examples use a loose allowlist on purpose, so only those about the warning it gets
+  # are warned
+  config.before do |example|
+    warned = example.metadata[:allowlist_warning] ? {} : Hash.new(true)
+    allow(CarrierWave::Uploader::AllowlistSafety).to receive(:warned).and_return(warned)
+  end
   config.around :each, :with_retry do |example|
     example.run_with_retry retry: 2
   end

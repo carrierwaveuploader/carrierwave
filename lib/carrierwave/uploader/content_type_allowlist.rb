@@ -53,9 +53,11 @@ module CarrierWave
 
         return unless allowlist
 
-        content_type = new_file.content_type
-        if !allowlisted_content_type?(allowlist, content_type)
-          raise CarrierWave::IntegrityError, I18n.translate(:"errors.messages.content_type_allowlist_error", content_type: content_type,
+        # A web server serves the file as the type its extension names, so that has to be allowed too
+        content_types = [new_file.content_type, *content_types_by_extension].compact.uniq
+        refused_type = content_types.find { |content_type| !allowlisted_content_type?(allowlist, content_type) }
+        if refused_type
+          raise CarrierWave::IntegrityError, I18n.translate(:"errors.messages.content_type_allowlist_error", content_type: refused_type,
                                                             allowed_types: Array(allowlist).join(", "), default: :"errors.messages.content_type_whitelist_error")
         end
       end

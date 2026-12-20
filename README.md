@@ -245,35 +245,48 @@ class MyUploader < CarrierWave::Uploader::Base
 end
 ```
 
+The allowlists check the name the file is uploaded with, not the one this returns, so do not build it from what a user can choose, such as a title they enter: keep the extension of the uploaded file, as above.
+
 Some old documentations (like [this](https://stackoverflow.com/a/5865117)) may instruct you to safeguard the filename value with `if original_filename`, but it's no longer necessary with CarrierWave 3.0 or later.
 
 ## Securing uploads
 
 Certain files might be dangerous if uploaded to the wrong location, such as PHP
-files or other script files. CarrierWave allows you to specify an allowlist of
-allowed extensions or content types.
+files or other script files. CarrierWave allows you to specify allowlists of
+allowed extensions and content types.
 
-If you're mounting the uploader, uploading a file with the wrong extension will
-make the record invalid instead. Otherwise, an error is raised.
+If you're mounting the uploader, uploading a file with the wrong extension or
+content type will make the record invalid instead. Otherwise, an error is raised.
+
+Let's say we need an uploader that accepts only images. This can be done like this
 
 ```ruby
 class MyUploader < CarrierWave::Uploader::Base
   def extension_allowlist
     %w(jpg jpeg gif png)
   end
-end
-```
 
-The same thing could be done using content types.
-Let's say we need an uploader that accepts only images. This can be done like this
-
-```ruby
-class MyUploader < CarrierWave::Uploader::Base
   def content_type_allowlist
-    /image\//
+    %w(image/jpeg image/gif image/png)
   end
 end
 ```
+
+`/image\//` would admit SVG as well, which runs scripts when it is loaded as a document rather than through an `<img>` tag, so list the types you mean to serve.
+
+A content type allowlist checks the type the file's content shows, the type its last extension names, and for a name ending in `.gz`, `.br` or `.zst`, the type the name without that suffix names, as a web server may answer a request for `x.html` with a precompressed `x.html.gz`. A name without an extension is taken as `application/octet-stream`, as one with an extension it does not know, as a web server may send such a file without a type and leave the browser to guess it from the content. So a file uploaded without an extension, such as a `Blob` a browser sends as `blob`, is refused unless the list admits `application/octet-stream`.
+
+Apache goes further: it takes the type from the last extension it knows, so it serves `x.html.jfif` as `text/html`, as `.jfif` is not in its `mime.types`. When the files are kept under the public directory for the web server to serve by name, set an `extension_allowlist` which writes out the extensions you accept, such as the one above, so that the last extension is always one the web server knows.
+
+You can also have the web server send `Content-Security-Policy: sandbox` for the uploads, so that a file opened as a document runs no scripts whatever type it is served as. An image shown through an `<img>` tag is not affected. With Apache, this takes mod_headers:
+
+```apache
+<Directory "/path/to/app/public/uploads">
+  Header set Content-Security-Policy "sandbox"
+</Directory>
+```
+
+CarrierWave warns, once for each uploader, when an allowlist lets through a type a browser runs scripts in without naming it in full, such as `image/svg+xml` through `/image\//`, or when the lists accept one of a few sample names which a web server would serve as `text/html` while the files are kept under the public directory, such as `x.html.jfif` for Apache or `x.shtml` for nginx. The samples cover the types an allowlist commonly lets through, but not every such name. For the first, write the type out in full if you mean to accept it. For the second, write out in `extension_allowlist` the extensions you accept. If your web server serves none of those names as `text/html`, or sends your uploads with `Content-Security-Policy: sandbox` as above, you can set `config.dangerously_accept_names_served_by_another_extension = true` instead. CarrierWave 4.0 raises `CarrierWave::UnsafeAllowlistError` for these rather than warning, when a file is cached, as the lists may depend on the model.
 
 You can use a denylist to reject content types.
 Let's say we need an uploader that reject JSON files. This can be done like this
@@ -307,8 +320,12 @@ A valid allowlist that will restrict your uploader to images only, and mitigate 
 
 ```ruby
 class MyUploader < CarrierWave::Uploader::Base
+  def extension_allowlist
+    %w(jpg jpeg gif png)
+  end
+
   def content_type_allowlist
-    [/image\//]
+    %w(image/jpeg image/gif image/png)
   end
 end
 ```

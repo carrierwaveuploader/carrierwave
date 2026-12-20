@@ -4,6 +4,7 @@ describe CarrierWave::Uploader do
   describe "callback isolation" do
     let(:default_before_callbacks) do
       [
+        :check_allowlist_safety!,
         :check_extension_allowlist!,
         :check_extension_denylist!,
         :check_content_type_allowlist!,

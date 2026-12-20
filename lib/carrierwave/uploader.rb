@@ -7,6 +7,7 @@ require "carrierwave/uploader/cache"
 require "carrierwave/uploader/store"
 require "carrierwave/uploader/download"
 require "carrierwave/uploader/remove"
+require "carrierwave/uploader/allowlist_safety"
 require "carrierwave/uploader/extension_allowlist"
 require "carrierwave/uploader/extension_denylist"
 require "carrierwave/uploader/content_type_allowlist"
@@ -53,6 +54,7 @@ module CarrierWave
       include CarrierWave::Uploader::Store
       include CarrierWave::Uploader::Download
       include CarrierWave::Uploader::Remove
+      include CarrierWave::Uploader::AllowlistSafety
       include CarrierWave::Uploader::ExtensionAllowlist
       include CarrierWave::Uploader::ExtensionDenylist
       include CarrierWave::Uploader::ContentTypeAllowlist
