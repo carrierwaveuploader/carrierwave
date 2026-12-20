@@ -53,6 +53,7 @@ module CarrierWave
         add_config :download_retry_wait_time
         add_config :skip_ssrf_protection
         add_config :ssrf_filter_options
+        add_config :dangerously_accept_names_served_by_another_extension
 
         # set default values
         reset_config
@@ -226,6 +227,7 @@ module CarrierWave
             config.download_retry_wait_time = 5
             config.skip_ssrf_protection = false
             config.ssrf_filter_options = {}
+            config.dangerously_accept_names_served_by_another_extension = false
           end
         end
       end

@@ -4,6 +4,7 @@ describe CarrierWave::Uploader do
   let(:uploader_class) { Class.new(CarrierWave::Uploader::Base) }
   let(:uploader) { uploader_class.new }
   let(:ruby_file) { File.open(file_path('ruby.gif')) }
+  let(:png_file) { File.open(file_path('landscape_copy.png')) }
   let(:bork_file) { File.open(file_path('bork.txt')) }
   let(:test_file) { File.open(file_path('test.jpeg')) }
 
@@ -76,19 +77,36 @@ describe CarrierWave::Uploader do
 
           expect { uploader.send(:check_content_type_denylist!, sanitized_file) }.to raise_error(CarrierWave::IntegrityError)
         end
+
+        it "refuses a file whose extension names a denylisted type" do
+          allow(uploader).to receive(:content_type_denylist).and_return(['image/svg+xml'])
+
+          expect { uploader.cache!(stub_tempfile('bork.txt', 'image/png', 'x.svg')) }.to raise_error(CarrierWave::IntegrityError, %r{image/svg\+xml})
+        end
+
+        it "refuses a precompressed file which a web server serves in answer to a request for a denylisted type" do
+          allow(uploader).to receive(:content_type_denylist).and_return(['text/html'])
+          tempfile = Tempfile.new('x.html.gz')
+          tempfile.binmode
+          tempfile.write(Zlib.gzip('<script>alert(1)</script>'))
+          tempfile.rewind
+          allow(tempfile).to receive_messages(original_filename: 'x.html.gz', content_type: 'application/gzip')
+
+          expect { uploader.cache!(tempfile) }.to raise_error(CarrierWave::IntegrityError, %r{text/html})
+        end
       end
 
       context "when the denylist is a single value" do
         it "accepts a single content type string value" do
           allow(uploader).to receive(:content_type_denylist).and_return('image/gif')
 
-          expect { uploader.cache!(ruby_file) }.not_to raise_error
+          expect { uploader.cache!(png_file) }.not_to raise_error
         end
 
         it "accepts a single content type regular expression value" do
           allow(uploader).to receive(:content_type_denylist).and_return(/image\/gif/)
 
-          expect { uploader.cache!(ruby_file) }.not_to raise_error
+          expect { uploader.cache!(png_file) }.not_to raise_error
         end
       end
     end

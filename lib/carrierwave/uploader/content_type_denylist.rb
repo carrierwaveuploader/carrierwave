@@ -46,10 +46,12 @@ module CarrierWave
         CarrierWave.deprecator.warn "Use of #content_type_denylist is deprecated for the security reason, use #content_type_allowlist instead to explicitly state what are safe to accept" unless instance_variable_defined?(:@content_type_denylist_warned)
         @content_type_denylist_warned = true
 
-        content_type = new_file.content_type
-        if denylisted_content_type?(denylist, content_type)
+        # A web server serves the file as the type its extension names
+        content_types = [new_file.content_type, *content_types_by_extension].compact.uniq
+        refused_type = content_types.find { |content_type| denylisted_content_type?(denylist, content_type) }
+        if refused_type
           raise CarrierWave::IntegrityError, I18n.translate(:"errors.messages.content_type_denylist_error",
-                                                            content_type: content_type, default: :"errors.messages.content_type_blacklist_error")
+                                                            content_type: refused_type, default: :"errors.messages.content_type_blacklist_error")
         end
       end
 
