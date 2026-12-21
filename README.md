@@ -620,6 +620,12 @@ before it, net-http keeps whatever a server sends as headers in memory. Add
 `gem "net-http", ">= 0.10.0"` to your Gemfile, or a download raises. It needs Ruby 2.7
 or later, so on Ruby 2.5 and 2.6 remote files cannot be downloaded.
 
+On Ruby 2.7, net-http 0.10.0 brings in a newer `uri` gem. Bundler 2.4, the last for
+Ruby 2.7, has already loaded the older one when `bundle exec` runs a command such as
+`rake` from gems installed in a path, and fails with "You have already activated
+uri 0.10.0.2". Set `BUNDLE_DISABLE_EXEC_LOAD=true`, or run the command through a binstub
+such as `bin/rake`.
+
 ### Retry option for download from remote location
 If you want to retry the download from the Remote URL, enable the download_retry_count option, an error occurs during download, it will try to execute the specified number of times.
 This option is effective when the remote destination is unstable.
