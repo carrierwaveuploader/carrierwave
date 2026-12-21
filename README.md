@@ -52,6 +52,12 @@ at boot. Check this table when upgrading Rails.
 Only the latest release gets fixes; older lines are listed so you can tell
 whether your combination was ever supported.
 
+On Ruby 2.7, CarrierWave 4.0 brings in a newer `uri` gem through net-http. Bundler 2.4,
+the last for Ruby 2.7, has already loaded the older one when `bundle exec` runs a command
+such as `rake` from gems installed in a path, and fails with "You have already activated
+uri 0.10.0.2". Set `BUNDLE_DISABLE_EXEC_LOAD=true`, or run the command through a binstub
+such as `bin/rake`.
+
 ## Upgrading from 4.0.0.rc
 
 If you used `#direct_upload`: the URLs 4.0.0.rc handed out stay usable until they expire, and a file put through one is not checked as a direct upload now is. After upgrading, wait until the longest of them has expired, which is `fog_authenticated_url_expiration` or the `expires_in:` you passed, then delete what the cache directory holds from before the upgrade.

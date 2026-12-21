@@ -53,6 +53,10 @@ jobs:
       with:
         ruby-version: ${{ matrix.ruby }}
         bundler-cache: true
+    # Bundler 2.4 on Ruby 2.7 fails with "already activated uri" otherwise
+    - name: Run commands in their own process on Ruby 2.7
+      if: matrix.ruby == '2.7'
+      run: echo "BUNDLE_DISABLE_EXEC_LOAD=true" >> "$GITHUB_ENV"
     - name: Run RSpec
       run: bundle exec rake spec
     - name: Run Cucumber
