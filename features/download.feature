@@ -1,3 +1,4 @@
+@download
 Feature: downloading files
   In order to allow users to upload remote files
   As a developer using CarrierWave
