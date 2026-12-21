@@ -5,6 +5,25 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
 
+## 3.1.5 - 2026-12-21
+
+### Changed
+* Refuse a file whose extension names a type the content type allowlist does not allow, even when its content is allowed, and one without an extension unless it allows `application/octet-stream` (@mshibuya [7bada19](https://github.com/carrierwaveuploader/carrierwave/commit/7bada198b5189ad5422242c6ab687dfb28ed7496))
+* Warn when the allowlists would accept a file CarrierWave considers unsafe to serve. 4.0 raises instead (@mshibuya [7bada19](https://github.com/carrierwaveuploader/carrierwave/commit/7bada198b5189ad5422242c6ab687dfb28ed7496))
+* Refuse a remote download over the maximum of `size_range`, or 50 MB without one, or one taking more than 10 seconds plus one per MB (@mshibuya [451a0b6](https://github.com/carrierwaveuploader/carrierwave/commit/451a0b64d09ded8dc8a58481caaf1fac30d113ea))
+* Raise on downloading a remote file without net-http 0.10.0 or later, which needs Ruby 2.7 (@mshibuya [451a0b6](https://github.com/carrierwaveuploader/carrierwave/commit/451a0b64d09ded8dc8a58481caaf1fac30d113ea))
+* Raise when `CarrierWave::RMagick` is included after RMagick was loaded, or `CarrierWave::Vips` with a libvips too old to block untrusted operations (@mshibuya [fde7a4a](https://github.com/carrierwaveuploader/carrierwave/commit/fde7a4a0c31af04d7e29c1df122208de6dde6d48), [3e8a3fe](https://github.com/carrierwaveuploader/carrierwave/commit/3e8a3fedfa3feec10ce0390ea2660040c02c2be4))
+
+### Security
+* Fix a file the content type allowlist accepts being served by the web server as another type, such as HTML (@mshibuya [7bada19](https://github.com/carrierwaveuploader/carrierwave/commit/7bada198b5189ad5422242c6ab687dfb28ed7496), [GHSA-563m-v72w-m489](https://github.com/carrierwaveuploader/carrierwave/security/advisories/GHSA-563m-v72w-m489), [GHSA-5gjp-pvwp-m2j4](https://github.com/carrierwaveuploader/carrierwave/security/advisories/GHSA-5gjp-pvwp-m2j4))
+* Fix a cache name made by another uploader storing a file this one refuses (@mshibuya [7c61b21](https://github.com/carrierwaveuploader/carrierwave/commit/7c61b21f7644e4e7cd9b5769b7202034f0a22b20), [GHSA-f9qf-x7vh-47jg](https://github.com/carrierwaveuploader/carrierwave/security/advisories/GHSA-f9qf-x7vh-47jg))
+* Fix an image making ImageMagick read or write other files, or exhaust memory, where the host sets no policy (@mshibuya [fde7a4a](https://github.com/carrierwaveuploader/carrierwave/commit/fde7a4a0c31af04d7e29c1df122208de6dde6d48), [GHSA-jhqg-hwv8-pgxm](https://github.com/carrierwaveuploader/carrierwave/security/advisories/GHSA-jhqg-hwv8-pgxm), [GHSA-4vp6-5h6f-wc9h](https://github.com/carrierwaveuploader/carrierwave/security/advisories/GHSA-4vp6-5h6f-wc9h))
+* Fix an upload reaching libvips's untrusted loaders under ImageProcessing 1 (@mshibuya [3e8a3fe](https://github.com/carrierwaveuploader/carrierwave/commit/3e8a3fedfa3feec10ce0390ea2660040c02c2be4), [GHSA-m292-2286-jv83](https://github.com/carrierwaveuploader/carrierwave/security/advisories/GHSA-m292-2286-jv83))
+* Fix a remote download reading a response of any size into memory (@mshibuya [451a0b6](https://github.com/carrierwaveuploader/carrierwave/commit/451a0b64d09ded8dc8a58481caaf1fac30d113ea), [GHSA-r5h3-w88f-vgwr](https://github.com/carrierwaveuploader/carrierwave/security/advisories/GHSA-r5h3-w88f-vgwr))
+* Fix a Hash upload declaring several content types passing the content type allowlist (@mshibuya [8fd4c9f](https://github.com/carrierwaveuploader/carrierwave/commit/8fd4c9fbdcbae1be2dc3876e50ae27931652f7a4), [GHSA-7jpx-mvvv-gx3v](https://github.com/carrierwaveuploader/carrierwave/security/advisories/GHSA-7jpx-mvvv-gx3v))
+* Fix a cache name making every stored file unreachable when `move_to_store` is on (@mshibuya [7635563](https://github.com/carrierwaveuploader/carrierwave/commit/7635563151b0124ce53a988ee2dd38cec088dee6), [GHSA-7892-phcv-mr5w](https://github.com/carrierwaveuploader/carrierwave/security/advisories/GHSA-7892-phcv-mr5w))
+* Fix an extension list entry such as `tar.gz` also accepting `tarXgz` (@mshibuya [7e39df3](https://github.com/carrierwaveuploader/carrierwave/commit/7e39df37b071ee5eb9ee94e3eaa3856bd0062ae5), [GHSA-cmp2-mjr8-jhxg](https://github.com/carrierwaveuploader/carrierwave/security/advisories/GHSA-cmp2-mjr8-jhxg))
+
 ## 3.1.4 - 2026-08-30
 
 ### Added
