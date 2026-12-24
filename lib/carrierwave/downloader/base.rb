@@ -159,7 +159,7 @@ module CarrierWave
       # more than that is never needed
       def max_download_size
         size_range = @uploader.size_range
-        size_range.is_a?(::Range) ? size_range.max : DEFAULT_MAX_SIZE
+        size_range.is_a?(::Range) && size_range.end ? size_range.max : DEFAULT_MAX_SIZE
       end
 
       def fetch(uri, headers, max_size)

@@ -444,6 +444,27 @@ describe CarrierWave::Downloader::Base do
       end
     end
 
+    context 'with a size_range without a maximum' do
+      let(:uploader_class) do
+        Class.new(CarrierWave::Uploader::Base) do
+          def size_range
+            1..
+          end
+        end
+      end
+      before { stub_const('CarrierWave::Downloader::Base::DEFAULT_MAX_SIZE', 2048) }
+
+      it 'refuses a body larger than the default maximum' do
+        stub_request(:get, uri).to_return(body: 'x' * 2049)
+        expect { subject.download(uri) }.to raise_error(CarrierWave::IntegrityError, /less than 2 KB/)
+      end
+
+      it 'accepts a body as large as the default maximum' do
+        stub_request(:get, uri).to_return(body: 'x' * 2048)
+        expect(subject.download(uri).read.bytesize).to eq 2048
+      end
+    end
+
     context 'with a server' do
       let(:server) { TCPServer.new('127.0.0.1', 0) }
       let(:uri) { "http://127.0.0.1:#{server.addr[1]}/test.jpg" }
