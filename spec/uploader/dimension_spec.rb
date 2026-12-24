@@ -67,6 +67,14 @@ describe CarrierWave::Uploader do
           end
         end
 
+        context "when the width is equal to the excluded maximum" do
+          let(:range) { 1...640 }
+
+          it "raises an integrity error" do
+            expect { subject }.to raise_error(CarrierWave::IntegrityError, 'Image width should be less than 640px')
+          end
+        end
+
         context "when the minimum range is not specified" do
           let(:range) { nil..1000 }
 
@@ -136,6 +144,14 @@ describe CarrierWave::Uploader do
 
           it "raises an integrity error" do
             expect { subject }.to raise_error(CarrierWave::IntegrityError, 'Image height should be less than 479px')
+          end
+        end
+
+        context "when the height is equal to the excluded maximum" do
+          let(:range) { 1...480 }
+
+          it "raises an integrity error" do
+            expect { subject }.to raise_error(CarrierWave::IntegrityError, 'Image height should be less than 480px')
           end
         end
 
