@@ -49,11 +49,11 @@ module CarrierWave
         end
 
         def failure_message
-          "expected #{@actual.current_path.inspect} to have permissions #{@expected.to_s(8)}, but they were #{(File.stat(@actual.path).mode & 0o777).to_s(8)}"
+          "expected #{@actual.path.inspect} to have permissions #{@expected.to_s(8)}, but they were #{(File.stat(@actual.path).mode & 0o777).to_s(8)}"
         end
 
         def failure_message_when_negated
-          "expected #{@actual.current_path.inspect} not to have permissions #{@expected.to_s(8)}, but it did"
+          "expected #{@actual.path.inspect} not to have permissions #{@expected.to_s(8)}, but it did"
         end
 
         def description
@@ -80,11 +80,11 @@ module CarrierWave
         end
 
         def failure_message
-          "expected #{File.dirname @actual.current_path.inspect} to have permissions #{@expected.to_s(8)}, but they were #{(File.stat(@actual.path).mode & 0o777).to_s(8)}"
+          "expected #{File.dirname(@actual.path).inspect} to have permissions #{@expected.to_s(8)}, but they were #{(File.stat(File.dirname(@actual.path)).mode & 0o777).to_s(8)}"
         end
 
         def failure_message_when_negated
-          "expected #{File.dirname @actual.current_path.inspect} not to have permissions #{@expected.to_s(8)}, but it did"
+          "expected #{File.dirname(@actual.path).inspect} not to have permissions #{@expected.to_s(8)}, but it did"
         end
 
         def description
