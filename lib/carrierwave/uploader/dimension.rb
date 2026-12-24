@@ -57,11 +57,11 @@ module CarrierWave
         with_file(new_file) do
           if width_range&.begin && width < width_range.begin
             raise CarrierWave::IntegrityError, I18n.translate(:"errors.messages.min_width_error", :min_width => ActiveSupport::NumberHelper.number_to_delimited(width_range.begin))
-          elsif width_range&.end && width > width_range.end
+          elsif width_range&.end && !width_range.cover?(width)
             raise CarrierWave::IntegrityError, I18n.translate(:"errors.messages.max_width_error", :max_width => ActiveSupport::NumberHelper.number_to_delimited(width_range.end))
           elsif height_range&.begin && height < height_range.begin
             raise CarrierWave::IntegrityError, I18n.translate(:"errors.messages.min_height_error", :min_height => ActiveSupport::NumberHelper.number_to_delimited(height_range.begin))
-          elsif height_range&.end && height > height_range.end
+          elsif height_range&.end && !height_range.cover?(height)
             raise CarrierWave::IntegrityError, I18n.translate(:"errors.messages.max_height_error", :max_height => ActiveSupport::NumberHelper.number_to_delimited(height_range.end))
           end
         end
