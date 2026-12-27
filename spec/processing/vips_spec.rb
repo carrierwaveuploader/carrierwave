@@ -202,8 +202,8 @@ describe CarrierWave::Vips do
     context "when the image is to be rotated according to its orientation" do
       before do
         Vips::Image.new_from_file(landscape_file_path)
-                   .mutate { |image| image.set_type!(GObject::GINT_TYPE, 'orientation', 6) }
-                   .write_to_file(landscape_copy_file_path)
+          .mutate { |image| image.set_type!(GObject::GINT_TYPE, 'orientation', 6) }
+          .write_to_file(landscape_copy_file_path)
       end
 
       it "extracts an area within the height of the rotated image" do
