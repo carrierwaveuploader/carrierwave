@@ -149,5 +149,28 @@ describe CarrierWave::Uploader do
       uploader.retrieve_from_store!('test.jpg')
       expect(uploader.store_path('kebab.gif')).to eq 'uploads/kebab.gif'
     end
+
+    it "should accept a recorded filename in a subdirectory of the store dir" do
+      uploader.metadata = { 'filename' => 'sub/test.png' }
+      uploader.retrieve_from_store!('test.jpg')
+      expect(uploader.store_path).to eq 'uploads/sub/test.png'
+    end
+
+    it "should refuse a recorded filename pointing out of the store dir" do
+      ['../secret.txt', 'sub/../../secret.txt', '/tmp/secret.txt', ['..', 'secret.txt']].each do |filename|
+        uploader.metadata = { 'filename' => filename }
+        expect { uploader.retrieve_from_store!('test.jpg') }.to raise_error(CarrierWave::InvalidParameter)
+      end
+      expect(uploader.file).to be_nil
+    end
+
+    it "should refuse a version's recorded filename pointing out of the store dir" do
+      ['../secret.txt', 'sub/../../secret.txt', '/tmp/secret.txt', ['..', 'secret.txt']].each do |filename|
+        version_uploader = uploader_class.new
+        version_uploader.metadata = { 'filename' => 'test.png', 'versions' => { 'thumb' => { 'filename' => filename } } }
+        version_uploader.retrieve_from_store!('test.jpg')
+        expect { version_uploader.thumb }.to raise_error(CarrierWave::InvalidParameter)
+      end
+    end
   end
 end
