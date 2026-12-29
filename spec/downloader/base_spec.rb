@@ -464,6 +464,8 @@ describe CarrierWave::Downloader::Base do
         Thread.new do
           loop do
             client = server.accept
+            # Otherwise the kernel takes megabytes before the client gets to read them
+            client.setsockopt(Socket::SOL_SOCKET, Socket::SO_SNDBUF, 16 * 1024)
             begin
               client.readpartial(4096)
               respond.call(lambda do |data|
