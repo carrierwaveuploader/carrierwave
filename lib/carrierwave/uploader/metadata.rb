@@ -93,7 +93,12 @@ module CarrierWave
       def full_filename(for_file)
         return super unless for_file == identifier
 
-        metadata['filename'] || super
+        recorded = metadata['filename']
+        return super unless recorded
+        raise CarrierWave::InvalidParameter, "invalid filename" unless recorded.is_a?(String)
+
+        check_identifier!(recorded)
+        recorded
       end
     end # Metadata
   end # Uploader
