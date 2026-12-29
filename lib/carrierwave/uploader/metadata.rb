@@ -95,7 +95,7 @@ module CarrierWave
 
         recorded = metadata['filename']
         return super unless recorded
-        raise CarrierWave::InvalidParameter, "invalid filename" unless recorded.is_a?(String)
+        raise CarrierWave::InvalidParameter, "invalid identifier" unless recorded.is_a?(String)
 
         check_identifier!(recorded)
         recorded
