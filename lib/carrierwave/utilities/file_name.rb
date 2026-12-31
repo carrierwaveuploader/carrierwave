@@ -30,7 +30,7 @@ module CarrierWave
       def split_extension(filename)
         # regular expressions to try for identifying extensions
         extension_matchers = [
-          /\A(.+)\.(tar\.([glx]?z|bz2))\z/, # matches "something.tar.gz"
+          /\A(.+)\.(tar\.([glx]?z|bz2))\z/i, # matches "something.tar.gz"
           /\A(.+)\.([^\.]+)\z/ # matches "something.jpg"
         ]
 

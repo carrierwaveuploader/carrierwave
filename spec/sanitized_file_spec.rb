@@ -80,6 +80,13 @@ describe CarrierWave::SanitizedFile do
       end
     end
 
+    it "should return the extension for complicated extensions regardless of case" do
+      sanitized_file = CarrierWave::SanitizedFile.new(file_path("complex.filename.TAR.GZ"))
+
+      expect(sanitized_file.extension).to eq("TAR.GZ")
+      expect(sanitized_file.basename).to eq("complex.filename")
+    end
+
     it "should return the extension for real-world user file names" do
       sanitized_file = CarrierWave::SanitizedFile.new(file_path("Photo on 2009-12-01 at 11.12.jpg"))
 
