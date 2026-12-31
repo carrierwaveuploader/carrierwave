@@ -381,6 +381,8 @@ module CarrierWave
       frames = ::Magick::ImageList.new
 
       image.each_with_index do |frame, index|
+        # Turned as it is shown, as ImageProcessing does for the other processors
+        frame.auto_orient!
         frame = yield(*[frame, index, options].take(block.arity)) if block_given?
         frames << frame if frame
       end

@@ -325,6 +325,15 @@ describe CarrierWave::MiniMagick do
       expect(instance).to be_format('png')
     end
 
+    it "turns the image as it is shown before the manipulation" do
+      FileUtils.cp(file_path('exif_rotated.jpg'), landscape_copy_file_path)
+      instance.manipulate! do |image|
+        image.resize('1000x320')
+      end
+
+      expect(instance).to have_dimensions(240, 320)
+    end
+
     it "returns the result of #identify on the manipulated image" do
       expect(
         instance.manipulate! do |image|

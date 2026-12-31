@@ -288,6 +288,8 @@ module CarrierWave
     def manipulate!
       cache_stored_file! if !cached?
       image = ::MiniMagick::Image.open(current_path)
+      # Turned as it is shown, as #minimagick! has ImageProcessing do
+      image.auto_orient unless %w[TopLeft Undefined].include?(image["%[orientation]"])
 
       image = yield(image)
       FileUtils.mv image.path, current_path

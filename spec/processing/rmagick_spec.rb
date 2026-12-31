@@ -107,6 +107,13 @@ describe CarrierWave::RMagick, :rmagick => true do
   end
 
   describe '#resize_to_fit' do
+    it "turns the image as it is shown before resizing" do
+      FileUtils.cp(file_path('exif_rotated.jpg'), landscape_file_copy_path)
+      instance.resize_to_fit(1000, 320)
+
+      expect(instance).to have_dimensions(240, 320)
+    end
+
     it "resizes the image to fit within the given dimensions and maintain file type" do
       instance.resize_to_fit(200, 200)
 
