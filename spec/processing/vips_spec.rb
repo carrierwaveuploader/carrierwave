@@ -198,6 +198,24 @@ describe CarrierWave::Vips do
       instance.crop(140, 80, 500, 480)
       expect(instance).to have_dimensions(500, 400)
     end
+
+    context "when the image is to be rotated according to its orientation" do
+      before do
+        Vips::Image.new_from_file(landscape_file_path)
+          .mutate { |image| image.set_type!(GObject::GINT_TYPE, 'orientation', 6) }
+          .write_to_file(landscape_copy_file_path)
+      end
+
+      it "extracts an area within the height of the rotated image" do
+        instance.crop(80, 500, 200, 100)
+        expect(instance).to have_dimensions(200, 100)
+      end
+
+      it "retains the edge of the rotated image if the cropping box falls outside it" do
+        instance.crop(300, 500, 200, 200)
+        expect(instance).to have_dimensions(180, 140)
+      end
+    end
   end
 
   describe "#width and #height" do

@@ -223,8 +223,9 @@ module CarrierWave
     #
     def crop(left, top, width, height, combine_options: {})
       width, height = resolve_dimensions(width, height)
-      width = vips_image.width - left if width + left > vips_image.width
-      height = vips_image.height - top if height + top > vips_image.height
+      image = vips_image.autorot
+      width = image.width - left if width + left > image.width
+      height = image.height - top if height + top > image.height
 
       vips! do |builder|
         builder.crop(left, top, width, height)
