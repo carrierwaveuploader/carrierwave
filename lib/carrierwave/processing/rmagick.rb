@@ -300,7 +300,7 @@ module CarrierWave
     # [Integer] the image's width in pixels
     #
     def width
-      rmagick_image.columns
+      rmagick_dimensions[0]
     end
 
     ##
@@ -311,7 +311,7 @@ module CarrierWave
     # [Integer] the image's height in pixels
     #
     def height
-      rmagick_image.rows
+      rmagick_dimensions[1]
     end
 
     ##
@@ -433,6 +433,13 @@ module CarrierWave
 
     def rmagick_image
       ::Magick::Image.from_blob(self.read).first
+    end
+
+    # As the image is shown, swapped when its orientation turns it a quarter
+    def rmagick_dimensions
+      image = rmagick_image
+      dimensions = [image.columns, image.rows]
+      [::Magick::LeftTopOrientation, ::Magick::RightTopOrientation, ::Magick::RightBottomOrientation, ::Magick::LeftBottomOrientation].include?(image.orientation) ? dimensions.reverse : dimensions
     end
 
   end # RMagick

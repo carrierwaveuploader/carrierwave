@@ -248,7 +248,7 @@ module CarrierWave
     # [Integer] the image's width in pixels
     #
     def width
-      mini_magick_image[:width]
+      mini_magick_dimensions[0]
     end
 
     ##
@@ -259,7 +259,7 @@ module CarrierWave
     # [Integer] the image's height in pixels
     #
     def height
-      mini_magick_image[:height]
+      mini_magick_dimensions[1]
     end
 
     ##
@@ -368,6 +368,12 @@ module CarrierWave
 
     def mini_magick_image
       ::MiniMagick::Image.read(read)
+    end
+
+    # As the image is shown, swapped when its orientation turns it a quarter
+    def mini_magick_dimensions
+      image = mini_magick_image
+      %w[LeftTop RightTop RightBottom LeftBottom].include?(image["%[orientation]"]) ? image.dimensions.reverse : image.dimensions
     end
 
   end # MiniMagick

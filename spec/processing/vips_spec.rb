@@ -225,6 +225,13 @@ describe CarrierWave::Vips do
       expect(instance.width).to eq(200)
       expect(instance.height).to eq(300)
     end
+
+    it "returns the width and height as the image is shown" do
+      FileUtils.cp(file_path('exif_rotated.jpg'), landscape_copy_file_path)
+
+      expect(instance.width).to eq(480)
+      expect(instance.height).to eq(640)
+    end
   end
 
   describe '#dimension_from' do

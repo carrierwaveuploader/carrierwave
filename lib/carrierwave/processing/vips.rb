@@ -223,7 +223,7 @@ module CarrierWave
     #
     def crop(left, top, width, height, combine_options: {})
       width, height = resolve_dimensions(width, height)
-      image = vips_image.autorot
+      image = vips_image
       width = image.width - left if width + left > image.width
       height = image.height - top if height + top > image.height
 
@@ -301,8 +301,9 @@ module CarrierWave
       end
     end
 
+    # Turned as it is shown, as ImageProcessing does before processing
     def vips_image
-      ::Vips::Image.new_from_buffer(read, "")
+      ::Vips::Image.new_from_buffer(read, "").autorot
     end
 
   end # Vips
