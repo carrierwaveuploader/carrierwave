@@ -79,6 +79,22 @@ describe CarrierWave::Uploader do
           expect { subject }.to raise_error(CarrierWave::IntegrityError, 'File size should be less than 10 Bytes')
         end
       end
+
+      context "when the range has no minimum and an excluded end" do
+        let(:range) { ...100 }
+
+        it "doesn't raise an integrity error" do
+          expect { subject }.not_to raise_error
+        end
+      end
+
+      context "when above a range with no minimum and an excluded end" do
+        let(:range) { ...10 }
+
+        it "raises an integrity error" do
+          expect { subject }.to raise_error(CarrierWave::IntegrityError, 'File size should be less than 10 Bytes')
+        end
+      end
     end
   end
 end
