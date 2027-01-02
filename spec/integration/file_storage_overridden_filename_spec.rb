@@ -1,4 +1,4 @@
-require 'carrierwave'
+require 'spec_helper'
 require 'tmpdir'
 
 RSpec.describe CarrierWave::Uploader::Base, 'with an overridden filename' do
